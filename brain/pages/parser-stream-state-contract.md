@@ -5,7 +5,7 @@ category: concept
 status: active
 tags: [parser, utf8, csi, osc]
 created: "2026-09-14T15:18:22"
-updated: "2026-09-28T16:49:22"
+updated: "2026-12-15T23:59:56"
 ---
 
 <!-- compiled_truth -->
@@ -80,4 +80,10 @@ C++ 的十六进制转义是贪婪的：`"\x1b7"` 是 U+01B7 而不是 ESC + '7'
   kind: decision
   summary: Rewrote compiled_truth to the new best understanding
   source: "2026-09-29 SCS 子态修复（评审 B1）；修悬挂链接"
+  affects: [parser-stream-state-contract]
+
+- time: 2026-12-15T23:59:56
+  kind: decision
+  summary: "Parser 补齐滚动区语义：Screen 持有 0-based 滚动区（-1=整屏），line feed/自动换行以底边为界（next_row），CSI r（DECSTBM，参数缺省=整屏、光标归位）、CSI L/M（区域内插删行）已接线；resize 后钳制区域边界。证据 tests/test_utf8.cpp 的 5 个用例"
+  source: "2026-12-15 积压清理（Quadra 指派）"
   affects: [parser-stream-state-contract]
