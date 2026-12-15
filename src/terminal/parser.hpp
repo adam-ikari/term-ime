@@ -35,6 +35,8 @@ class Parser {
 
     void handle_char(char c);
     void handle_csi(char c);
+    // DECSET/DECRST private modes: alternate screen (47/1047/1048/1049).
+    void handle_private_mode(bool set);
     void emit_char(char32_t ch);
     void apply_sgr();
 

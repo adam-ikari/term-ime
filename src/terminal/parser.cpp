@@ -1,6 +1,7 @@
 #include "parser.hpp"
 #include "../util/utf8.hpp"
 #include <cctype>
+#include <cstdlib>
 #include <utility>
 #include <vector>
 
@@ -241,6 +242,10 @@ void Parser::handle_csi(char c) {
     if (byte < 0x40 || byte > 0x7E) {
         return;  // malformed or aborted (ESC/CAN/SUB) sequence: drop it
     }
+    if (csi_private_ && (c == 'h' || c == 'l')) {
+        handle_private_mode(c == 'h');
+        return;
+    }
     if (csi_private_ || csi_intermediate_) {
         return;  // private/unknown sequence: consumed and never written to the grid
     }
@@ -319,6 +324,44 @@ void Parser::handle_csi(char c) {
     }
 }
 
+void Parser::handle_private_mode(bool set) {
+    size_t start = 0;
+    for (;;) {
+        const size_t sep = csi_params_.find(';', start);
+        const std::string field =
+            csi_params_.substr(start, sep == std::string::npos ? std::string::npos : sep - start);
+        // Not parse_param(): it rejects anything over 1000, and the modes here
+        // are 47/1047/1048/1049.
+        const int mode = field.empty() ? 0 : std::atoi(field.c_str());
+        switch (mode) {
+        case 47:    // alt screen, no clear
+        case 1047:  // alt screen, cleared on entry
+        case 1049:  // alt screen + cursor save, cleared on entry
+            wrap_pending_ = false;
+            if (set) {
+                screen_.push_alternate(mode != 47);
+            } else {
+                screen_.pop_alternate();
+            }
+            break;
+        case 1048:  // cursor save/restore only (shares DECSC's slot)
+            if (set) {
+                saved_row_ = screen_.cursor_row();
+                saved_col_ = screen_.cursor_col();
+            } else {
+                wrap_pending_ = false;
+                screen_.move_cursor(saved_row_, saved_col_);
+            }
+            break;
+        default:
+            break;  // other private modes are not modelled
+        }
+        if (sep == std::string::npos)
+            break;
+        start = sep + 1;
+    }
+}
+
 // Split the ';'-separated SGR parameters and apply them to `pen_`.
 void Parser::apply_sgr() {
     std::vector<int> args;
@@ -386,14 +429,23 @@ void Parser::apply_sgr() {
         case 1:
             pen_.bright = true;
             break;
+        case 3:
+            pen_.italic = true;
+            break;
+        case 23:
+            pen_.italic = false;
+            break;
+        case 4:
+            pen_.underline = true;
+            break;
+        case 24:
+            pen_.underline = false;
+            break;
         case 22:
             pen_.bright = false;
             break;
-        case 5:
-            pen_.bg_bright = true;
-            break;
-        case 25:
-            pen_.bg_bright = false;
+        case 5:   // blink on: not modelled, and it must not leak into the
+        case 25:  // blink off: background-brightness fields
             break;
         case 7:
             pen_.reverse = true;

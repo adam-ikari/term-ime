@@ -42,7 +42,10 @@ bool is_wide_right(const std::vector<Cell>& line, int col) {
 void expand_wide_range(const std::vector<Cell>& line, int cols, int& first, int& last) {
     if (is_wide_right(line, first))
         --first;
-    if (last < cols && is_wide_left(line[static_cast<size_t>(last)]))
+    // Only when the right half actually exists: a left half in the last column
+    // has none (it got there through a write that did not fit), and expanding
+    // past the margin makes the erase loops index one column out of bounds.
+    if (last + 1 < cols && is_wide_left(line[static_cast<size_t>(last)]))
         ++last;
 }
 
@@ -70,6 +73,8 @@ void Screen::put(char32_t ch, int row, int col, const Pen& pen) {
     cell.bright = pen.bright;
     cell.bg_bright = pen.bg_bright;
     cell.reverse = pen.reverse;
+    cell.italic = pen.italic;
+    cell.underline = pen.underline;
     cell.fg_extended = pen.fg_extended;
     cell.bg_extended = pen.bg_extended;
     cell.fg_truecolor = pen.fg_truecolor;
@@ -98,9 +103,11 @@ void Screen::put(char32_t ch, int row, int col, const Pen& pen) {
         // The glyph being overwritten had a right half that nothing claims now.
         line[static_cast<size_t>(col + 1)] = Cell{};
     }
-    if (cell.wide && right_neighbour_is_wide_left) {
+    if (cell.wide && right_neighbour_is_wide_left && col + 2 < cols_) {
         // Our right half lands on another pair's left half, orphaning *its*
-        // right half one column over.
+        // right half one column over. The neighbour can sit in the last column
+        // (only through a direct put that did not fit), where that column does
+        // not exist.
         line[static_cast<size_t>(col + 2)] = Cell{};
     }
 
@@ -157,6 +164,35 @@ void Screen::clear_line() {
     }
 }
 
+void Screen::push_alternate(bool clear) {
+    alt_grid_ = grid_;  // copy: the primary screen must survive the alt screen
+    alt_cursor_row_ = cursor_row_;
+    alt_cursor_col_ = cursor_col_;
+    alt_saved_ = true;
+    if (clear) {
+        this->clear();
+        move_cursor(0, 0);
+    }
+}
+
+void Screen::pop_alternate() {
+    if (!alt_saved_)
+        return;
+    // Capture the live geometry first: the snapshot is at whatever size the
+    // primary screen had when the alt screen was entered.
+    const int rows = rows_;
+    const int cols = cols_;
+    grid_ = std::move(alt_grid_);
+    alt_grid_.clear();
+    alt_saved_ = false;
+    rows_ = static_cast<int>(grid_.size());
+    cols_ = rows_ > 0 ? static_cast<int>(grid_[0].size()) : 0;
+    resize(rows, cols);  // keep the overlap, blank the rest, clamp the cursor
+    move_cursor(alt_cursor_row_, alt_cursor_col_);
+    alt_cursor_row_ = 0;
+    alt_cursor_col_ = 0;
+}
+
 namespace {
 // A blank cell carrying `pen`'s attributes (ED/EL keep the active colors so a
 // colored erase paints a uniformly colored region instead of default bg).
@@ -168,6 +204,8 @@ Cell blank_cell(const Pen& pen) {
     cell.bright = pen.bright;
     cell.bg_bright = pen.bg_bright;
     cell.reverse = pen.reverse;
+    cell.italic = pen.italic;
+    cell.underline = pen.underline;
     cell.fg_extended = pen.fg_extended;
     cell.bg_extended = pen.bg_extended;
     cell.fg_truecolor = pen.fg_truecolor;
@@ -235,7 +273,11 @@ void Screen::erase_display(int mode, const Pen& pen) {
         last_row = cursor_row_;
         last_col = cursor_col_;
         break;
-    default:  // 2 and 5: whole screen (no scrollback in this project)
+    case 3:
+        // ED 3 clears the scrollback buffer only; the visible screen stays.
+        // This terminal keeps no scrollback, so there is nothing to do.
+        return;
+    default:  // 2 and 5: whole screen
         break;
     }
     for (int r = std::max(0, first_row); r <= std::min(last_row, rows_ - 1); ++r) {

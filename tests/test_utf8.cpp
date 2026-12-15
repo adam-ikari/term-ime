@@ -253,6 +253,40 @@ TEST_F(Utf8Test, ParserWrapAtBottomScrolls) {
     EXPECT_EQ(row_text(screen, 1), "g  ");
 }
 
+// ---- Parser: alternate screen ----
+TEST_F(Utf8Test, ParserAlternateScreenRestoresPrimary) {
+    Screen screen(3, 10);
+    Parser parser(screen);
+    feed(parser, "primary");
+    feed(parser, "\x1b[?1049h");  // enter alt: primary saved, alt cleared
+    EXPECT_EQ(row_text(screen, 0), "          ");
+    feed(parser, "ALT");
+    feed(parser, "\x1b[?1049l");  // leave alt: primary restored
+    EXPECT_EQ(row_text(screen, 0), "primary   ");
+}
+
+TEST_F(Utf8Test, AlternateScreenSurvivesResize) {
+    Screen screen(3, 10);
+    Parser parser(screen);
+    feed(parser, "abc");
+    feed(parser, "\x1b[?1049h");
+    screen.resize(2, 4);  // geometry changes while the alt screen is up
+    feed(parser, "xyz");
+    feed(parser, "\x1b[?1049l");
+    EXPECT_EQ(row_text(screen, 0), "abc ");
+}
+
+TEST_F(Utf8Test, PrivateMode1048SavesCursorOnly) {
+    Screen screen(2, 10);
+    Parser parser(screen);
+    feed(parser, "abc");
+    feed(parser, "\x1b[?1048h");  // save cursor at column 3
+    feed(parser, "\x1b[1;1H");    // home
+    feed(parser, "\x1b[?1048l");  // restore column 3
+    feed(parser, "X");
+    EXPECT_EQ(row_text(screen, 0), "abcX      ");
+}
+
 // ---- Screen: resize keeps content ----
 TEST_F(Utf8Test, ScreenResizePreservesOverlap) {
     Screen screen(3, 5);
@@ -271,6 +305,35 @@ TEST_F(Utf8Test, ScreenResizePreservesOverlap) {
     EXPECT_EQ(screen.get(0, 0).ch, U'X');
     EXPECT_EQ(screen.cursor_row(), 1);
     EXPECT_EQ(screen.cursor_col(), 2);
+}
+
+// ---- Screen: wide-pair boundaries at the right margin ----
+// A wide glyph written into the only column has no right half, so it is a left
+// half whose pair does not exist. Erasing it must not expand the range past the
+// margin (regression: ASan heap-buffer-overflow in erase_line).
+TEST_F(Utf8Test, ScreenEraseWideLeftAtLastColumnStaysInBounds) {
+    Screen screen(2, 1);
+
+    screen.put(U'中', 0, 0);
+    screen.erase_line(2, Pen{});
+    EXPECT_EQ(screen.get(0, 0).ch, U' ');
+
+    screen.put(U'中', 0, 0);
+    screen.erase_cells(0, 0, 1, Pen{});
+    EXPECT_EQ(screen.get(0, 0).ch, U' ');
+
+    screen.put(U'中', 0, 0);
+    screen.erase_display(2, Pen{});
+    EXPECT_EQ(screen.get(0, 0).ch, U' ');
+}
+
+// Writing a wide glyph over the left half of another pair retires the orphaned
+// right half one column further right; that column may not exist.
+TEST_F(Utf8Test, ScreenPutWideOverWideAtRightEdgeStaysInBounds) {
+    Screen screen(1, 2);
+    screen.put(U'中', 0, 1);  // left half in the last column, no right half
+    screen.put(U'字', 0, 0);  // would clear the orphan at column 2
+    EXPECT_EQ(screen.get(0, 0).ch, U'字');
 }
 
 // ---- Parser: SGR pen (16 colors) ----
@@ -320,6 +383,33 @@ TEST_F(Utf8Test, SgrBrightPaletteAndReverse) {
     feed(parser, "\x1b[49mT");  // bg back to default
     EXPECT_EQ(screen.get(0, 3).bg, 0);
     EXPECT_EQ(screen.get(0, 3).bg_bright, false);
+}
+
+TEST_F(Utf8Test, Ed3LeavesTheVisibleScreenAlone) {
+    Screen screen(2, 10);
+    Parser parser(screen);
+    feed(parser, "abc\x1b[3J");  // erase scrollback, not the screen
+    EXPECT_EQ(row_text(screen, 0), "abc       ");
+}
+
+TEST_F(Utf8Test, SgrItalicAndUnderline) {
+    Screen screen(2, 10);
+    Parser parser(screen);
+    feed(parser, "\x1b[3;4mX");
+    EXPECT_TRUE(screen.get(0, 0).italic);
+    EXPECT_TRUE(screen.get(0, 0).underline);
+
+    feed(parser, "\x1b[23;24mY");
+    EXPECT_FALSE(screen.get(0, 1).italic);
+    EXPECT_FALSE(screen.get(0, 1).underline);
+}
+
+TEST_F(Utf8Test, EraseKeepsItalicAndUnderlinePen) {
+    Screen screen(2, 10);
+    Parser parser(screen);
+    feed(parser, "\x1b[3;4m\x1b[K");  // erase the line with the attribute pen
+    EXPECT_TRUE(screen.get(0, 0).italic);
+    EXPECT_TRUE(screen.get(0, 0).underline);
 }
 
 TEST_F(Utf8Test, SgrMultipleParametersCombine) {

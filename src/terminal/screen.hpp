@@ -25,6 +25,8 @@ struct Cell {
     bool bright = false;
     bool bg_bright = false;
     bool reverse = false;
+    bool italic = false;
+    bool underline = false;
     bool fg_extended = false;   // foreground is 256-color or truecolor, not 16
     bool bg_extended = false;   // background is 256-color or truecolor, not 16
     bool fg_truecolor = false;  // fg_rgb valid (else fg_index valid)
@@ -43,6 +45,8 @@ struct Pen {
     bool bright = false;
     bool bg_bright = false;
     bool reverse = false;
+    bool italic = false;
+    bool underline = false;
     bool fg_extended = false;
     bool bg_extended = false;
     bool fg_truecolor = false;
@@ -71,6 +75,13 @@ class Screen {
     void clear();
     void clear_line();
 
+    // Alternate screen (DECSET/DECRST 47/1047/1049): snapshot the grid and the
+    // cursor on enter, restore them on exit. A resize while the alt screen is up
+    // keeps the snapshot at its old geometry; pop_alternate() restores it
+    // through the same overlap-preserving path as resize().
+    void push_alternate(bool clear);
+    void pop_alternate();
+
     // Erase in display (ED) / erase in line (EL) with the SGR parameters that
     // select the erased region, filled using `pen`.
     void erase_display(int mode, const Pen& pen);
@@ -89,4 +100,11 @@ class Screen {
     int cursor_col_ = 0;
     int rows_ = 0;
     int cols_ = 0;
+
+    // Alternate-screen snapshot (see push_alternate/pop_alternate). One slot,
+    // like a real terminal: nested pushes overwrite it.
+    std::vector<std::vector<Cell>> alt_grid_;
+    int alt_cursor_row_ = 0;
+    int alt_cursor_col_ = 0;
+    bool alt_saved_ = false;
 };
