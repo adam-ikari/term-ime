@@ -493,9 +493,15 @@ void App::advance_candidate_window(int direction) {
 // Which way a completed escape sequence pages the candidate list: -1 previous,
 // +1 next, 0 not a paging key. Both ANSI (ESC [ …) and application (ESC O …)
 // cursor mode are accepted, matching what the settings panel handles.
+// -1/-1: a paging key (arrows, PageUp/PageDown) and its direction. 0: any other
+// completed sequence -- which still belongs to the child, never to the IME.
 static int sequence_paging_direction(const std::vector<uint8_t>& seq) {
-    if (seq.size() == 3 && (seq[1] == '[' || seq[1] == 'O')) {
-        switch (seq[2]) {
+    const bool csi = seq.size() >= 2 && seq[0] == 0x1b && (seq[1] == '[' || seq[1] == 'O');
+    if (!csi)
+        return 0;
+    const char final = static_cast<char>(seq.back());
+    if (seq.size() == 3) {
+        switch (final) {
         case 'A':  // up
         case 'D':  // left
             return -1;
@@ -749,16 +755,15 @@ void App::on_keyboard_data(const char* data, size_t len) {
             }
             if (is_escape_sequence && input_result.forward) {
                 const int direction = sequence_paging_direction(input_result.data);
-                if (direction != 0) {
+                if (direction != 0 && ime_->state() == ImeState::Selecting) {
                     // Arrow keys and PageUp/PageDown page through the candidates
                     // while composing (same grouping as ','/'.'), so the whole
                     // page stays reachable.
-                    if (ime_->state() == ImeState::Selecting) {
-                        advance_candidate_window(direction);
-                    }
+                    advance_candidate_window(direction);
                 } else {
-                    // Home/End/Delete/Insert/F-keys and the like: not ours, so
-                    // the shell gets the sequence verbatim rather than it being
+                    // Everything else -- Home/End/Delete/Insert/F-keys, and the
+                    // paging keys when there is no candidate page to move --
+                    // belongs to the child: forwarded verbatim rather than
                     // dropped or torn apart by the IME.
                     queue_for_shell(input_result.data);
                 }
