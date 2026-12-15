@@ -43,6 +43,39 @@ jobs:
       # hand here, which is why a local `ctest` silently skipped them.
       run: cd build && ctest --output-on-failure
 
+  sanitizers:
+    # ASan+UBSan build of the same ctest suite. The CMake options exist but
+    # nothing ran them, so memory bugs at boundary geometry (the 2026-12-11
+    # wide-pair heap-buffer-overflow) could only be found by hand.
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+
+    steps:
+    - uses: actions/checkout@v4
+      with:
+        submodules: recursive
+
+    - name: Install dependencies
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y build-essential cmake pkg-config
+
+    - name: Configure CMake (ASan + UBSan)
+      # Debug keeps the reports precise; the sanitizer build links dynamically
+      # (CMakeLists drops -static when a sanitizer is on).
+      run: cmake -B build -DCMAKE_BUILD_TYPE=Debug -DENABLE_ASAN=ON -DENABLE_UBSAN=ON
+
+    - name: Build
+      run: cmake --build build -j$(nproc)
+
+    - name: Run tests under sanitizers
+      env:
+        # Leak detection on: librime is finalized on every exit path, so a leak
+        # here is ours to fix, not noise to silence.
+        ASAN_OPTIONS: detect_leaks=1:abort_on_error=1
+        UBSAN_OPTIONS: halt_on_error=1:print_stacktrace=1
+      run: cd build && ctest --output-on-failure
+
   e2e:
     # Python PTY end-to-end layer: drives the REAL binary through a pseudo-
     # terminal (input state machine, settings panel, per-group fuzzy toggles,

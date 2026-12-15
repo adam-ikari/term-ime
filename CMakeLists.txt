@@ -29,8 +29,11 @@ if(ENABLE_ASAN)
 endif()
 if(ENABLE_UBSAN)
     message(STATUS "Enabling UndefinedBehaviorSanitizer")
-    add_compile_options(-fsanitize=undefined -fno-omit-frame-pointer -g)
-    add_link_options(-fsanitize=undefined)
+    # vptr is off: the vendored leveldb archive is built without the RTTI the
+    # check needs, so librime's level_db.cc.o ends up referencing
+    # `typeinfo for leveldb::DB` and the test binaries fail to link.
+    add_compile_options(-fsanitize=undefined -fno-sanitize=vptr -fno-omit-frame-pointer -g)
+    add_link_options(-fsanitize=undefined -fno-sanitize=vptr)
 endif()
 
 # ============================================================
@@ -278,7 +281,14 @@ target_link_libraries(term-ime
 # Fully static single-file executable: link glibc/libstdc++/libgcc statically too,
 # so the binary has zero runtime shared-library deps (only the dynamic loader).
 # forkpty (libutil) is part of static glibc, so -lutil resolves to libutil.a.
-target_link_options(term-ime PRIVATE -static -Wl,--gc-sections)
+# Sanitizers bring their own runtime and cannot be linked into a fully static
+# executable ("cannot specify -static with -fsanitize=address"), so the
+# instrumented build stays dynamic; release keeps the single-file static link.
+if(ENABLE_ASAN OR ENABLE_UBSAN)
+    target_link_options(term-ime PRIVATE -Wl,--gc-sections)
+else()
+    target_link_options(term-ime PRIVATE -static -Wl,--gc-sections)
+endif()
 
 # Strip the release binary: symbol/debug tables are ~1.2M of the 5.4M output and
 # serve no runtime purpose (5.4M -> 4.2M). User crash reports land on the
