@@ -86,6 +86,25 @@ TEST(InputProcessorTest, LoneEscapeDoesNotForward) {
     EXPECT_TRUE(p.in_escape());
 }
 
+// A partial CSI is still "in an escape" but is not a lone ESC: callers that
+// cancel on ESC must be able to tell the two apart (a read boundary can split
+// an arrow key).
+TEST(InputProcessorTest, LoneEscapeIsNotAPartialCsi) {
+    InputProcessor p;
+    EXPECT_FALSE(p.lone_escape());
+
+    p.process(0x1b);
+    EXPECT_TRUE(p.lone_escape());
+
+    p.process('[');  // ESC [ awaiting its final byte
+    EXPECT_TRUE(p.in_escape());
+    EXPECT_FALSE(p.lone_escape());
+
+    p.process('A');  // completes
+    EXPECT_FALSE(p.in_escape());
+    EXPECT_FALSE(p.lone_escape());
+}
+
 TEST(InputProcessorTest, EscapeThenCsiTerminatorForwardsWhole) {
     InputProcessor p;
     p.process(0x1b);          // -> Escape

@@ -51,9 +51,6 @@ class App {
     // Get TTY fd for event loop
     int tty_fd() const;
 
-    // Get current language
-    const LanguageConfig& current_language() const;
-
     // Switch language
     bool switch_language(const std::string& lang_id);
 
@@ -66,9 +63,6 @@ class App {
     // Toggle settings panel
     void toggle_settings();
 
-    // Check if settings panel is visible
-    bool is_settings_visible() const;
-
    private:
     Renderer renderer_;
     Pty pty_;
@@ -78,7 +72,6 @@ class App {
     LanguageManager language_manager_;
     InputProcessor input_processor_;
     AppConfig config_;
-    size_t selected_candidate_ = 0;
     bool initialized_ = false;
     bool need_render_ = false;
     ui::SettingsState settings_state_;  // Settings panel state

@@ -165,6 +165,11 @@ class InputProcessor {
     // Check if currently in escape sequence
     bool in_escape() const;
 
+    // True only while a bare ESC is pending (nothing followed it yet). A
+    // partial CSI (ESC [ ...) keeps in_escape() true but is not a lone ESC, so
+    // callers that act on "the user pressed ESC" must use this instead.
+    bool lone_escape() const;
+
     // Reset state
     void reset();
 

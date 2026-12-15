@@ -84,7 +84,7 @@ bool App::init(const AppConfig& config, EventLoop* event_loop) {
     try {
         // Initialize renderer
         spdlog::info("Initializing renderer");
-        renderer_.init();
+        renderer_.init(config_.candidate_bar_position == "top");
         if (!renderer_.is_initialized()) {
             spdlog::error("Renderer initialization failed (not a TTY or alternate screen not supported)");
             return false;
@@ -212,6 +212,13 @@ void App::on_pty_data(const char* data, size_t len) {
     // 同时更新内部屏幕状态
     if (parser_) {
         parser_->feed(reinterpret_cast<const uint8_t*>(data), len);
+    }
+
+    // The child's alternate-screen exit was filtered from the stream; the
+    // Parser has just restored the primary screen, so repaint it (the outer
+    // terminal still shows the child's last alt-screen frame).
+    if (renderer_.take_shell_restored() && screen_) {
+        renderer_.redraw_shell(*screen_);
     }
 
     // 重绘候选/状态栏。render_candidates 内部对 IME inactive 时的状态栏
@@ -360,7 +367,8 @@ void App::render_candidates_bar() {
         // from exactly the list it is handed: both sides must see the same list
         // or the drawn set and the selectable set would drift apart.
         std::vector<Candidate> tail(all.begin() + candidate_window_, all.end());
-        int fit = ui::FitCandidateBar(budget, ime_snapshot_.mode, ime_snapshot_.buffer, tail, config_.max_candidates)
+        int fit = ui::FitCandidateBar(budget, ime_snapshot_.mode, ime_snapshot_.buffer, tail,
+                                     config_.max_candidates, config_.show_mode_indicator)
                       .count;
         if (fit < 1)
             fit = 1;
@@ -387,14 +395,10 @@ void App::render_candidates_bar() {
         candidate_slots_ = 0;
     }
 
-    // Highlight the first visible candidate when the selection is off-window.
-    size_t sel = 0;
-    if (!shown.empty() && selected_candidate_ >= candidate_window_ &&
-        selected_candidate_ < candidate_window_ + shown.size())
-        sel = selected_candidate_ - candidate_window_;
-
-    renderer_.render_candidates(shown, sel, ime_snapshot_.buffer, ime_snapshot_.mode, config_.max_candidates, hint_prev,
-                                hint_next);
+    // The bar always highlights its first visible candidate: there is no
+    // selection movement, and every select path works on the window head.
+    renderer_.render_candidates(shown, 0, ime_snapshot_.buffer, ime_snapshot_.mode, config_.max_candidates, hint_prev,
+                                hint_next, config_.show_mode_indicator);
 }
 void App::advance_candidate_window(int direction) {
     if (!ime_)
@@ -443,7 +447,8 @@ void App::advance_candidate_window(int direction) {
             const int cols = terminal_columns(renderer_.get_tty_fd());
             const int fit =
                 std::max(1, ui::FitCandidateBar(std::max(1, cols - ui::page_hint_width()), ime_snapshot_.mode,
-                                                ime_snapshot_.buffer, all, config_.max_candidates)
+                                                ime_snapshot_.buffer, all, config_.max_candidates,
+                                                config_.show_mode_indicator)
                                 .count);
             candidate_window_ = all.size() > static_cast<size_t>(fit) ? all.size() - static_cast<size_t>(fit) : 0;
         } else {
@@ -507,12 +512,24 @@ App::KeyClaim App::handle_composing_key(uint8_t byte) {
         // narrow bar can never select something the user does not see. Past the
         // last slot there is nothing to select, so the digit is not ours.
         const int slot = ch - '1';
+        // Window and slot count come from the last draw. If the candidate list
+        // changed since then -- a composition started earlier in this same
+        // batch, before any render -- they describe a list that is gone. Fall
+        // back to the page head and let rime's own selector decide; the next
+        // draw re-syncs everything.
+        if (candidate_page_signature(ime_->candidates()) != candidate_page_sig_) {
+            candidate_window_ = 0;
+            auto committed = ime_->select(slot);
+            if (committed.empty())
+                return KeyClaim::Forward;
+            queue_committed(committed);
+            return KeyClaim::Consumed;
+        }
         if (slot >= candidate_slots_) {
             spdlog::debug("Candidate slot {} beyond the {} shown", slot + 1, candidate_slots_);
             return KeyClaim::Forward;
         }
         auto committed = ime_->select(candidate_window_ + slot);
-        selected_candidate_ = 0;
         if (committed.empty())
             return KeyClaim::Forward;  // rime took nothing, so we did not use it
         queue_committed(committed);
@@ -538,11 +555,10 @@ App::KeyClaim App::handle_composing_key(uint8_t byte) {
         // must reach the shell untouched, or running commands in Chinese mode
         // would stop working. That is why this returns Forward rather than
         // committing unconditionally.
-        queue_committed(ime_->select(static_cast<int>(candidate_window_) + selected_candidate_));
+        queue_committed(ime_->select(static_cast<int>(candidate_window_)));
         // A commit can leave rime reporting Composing with an empty buffer;
         // without this the next Enter commits the stale context a second time.
         ime_->cancel();
-        selected_candidate_ = 0;
         return KeyClaim::Consumed;
     }
 
@@ -550,14 +566,12 @@ App::KeyClaim App::handle_composing_key(uint8_t byte) {
         // Delete one syllable character, not the whole composition. XK_BackSpace
         // lets rime do it internally so the remaining input survives.
         ime_->backspace();
-        selected_candidate_ = 0;
         return KeyClaim::Consumed;
     }
 
     if ((ch >= 'a' && ch <= 'z') || ch == '\'') {
         // ' is the pinyin syllable separator (ni'hao); rime declines it when the
         // composition cannot use it, and then it is not ours.
-        selected_candidate_ = 0;
         return ime_->input(ch) ? KeyClaim::Consumed : KeyClaim::Forward;
     }
 
@@ -598,10 +612,15 @@ void App::on_keyboard_data(const char* data, size_t len) {
         esc_timer_id_ = 0;
     }
 
-    // If settings panel is visible, handle keys for it
+    // If settings panel is visible, handle keys for it. The panel can close in
+    // the middle of a batch (Esc/Tab/Enter on Close), and bytes after that point
+    // belong to the normal path -- so the loop stops on close and the main loop
+    // below resumes from `start` instead of feeding a panel that is gone.
+    size_t start = 0;
     if (settings_state_.visible) {
         // Process through InputProcessor to handle escape sequences
-        for (size_t i = 0; i < len; ++i) {
+        size_t i = 0;
+        for (; i < len && settings_state_.visible; ++i) {
             uint8_t byte = static_cast<uint8_t>(data[i]);
             auto input_result = input_processor_.process(byte);
 
@@ -625,21 +644,27 @@ void App::on_keyboard_data(const char* data, size_t len) {
         // never set), so settings_handle_key never receives 0x1b and the panel
         // can't be closed with a single ESC despite the UI hint "取消: Esc/Tab".
         // Arrow keys (ESC[A etc.) complete and forward, leaving the SM back in
-        // Normal — so if we're still mid-escape after processing this batch, it
-        // is a genuine lone ESC: close the panel (monkey finding F3).
-        if (settings_state_.visible && input_processor_.in_escape()) {
+        // Normal. A partial CSI (ESC [ awaiting its final) is still pending but
+        // is not a lone ESC -- it must be allowed to complete across reads
+        // instead of closing the panel on a split arrow key.
+        if (settings_state_.visible && input_processor_.lone_escape()) {
             ui::settings_handle_key(settings_state_, 0x1b);
             // That ESC was consumed as the panel's cancel key, so drop the
             // residual escape state: otherwise the next key gets glued onto it
             // and never reaches the panel/shell as a key of its own (defect 10).
             input_processor_.reset();
         }
-        render();
-        return;
+        if (settings_state_.visible) {
+            render();
+            return;
+        }
+        // Closed mid-batch: on_settings_close() already repainted, and the
+        // bytes after `i` continue below as ordinary input.
+        start = i;
     }
 
     // Process each byte through InputProcessor state machine
-    for (size_t i = 0; i < len; ++i) {
+    for (size_t i = start; i < len; ++i) {
         uint8_t byte = static_cast<uint8_t>(data[i]);
 
         auto input_result = input_processor_.process(byte);
@@ -695,7 +720,6 @@ void App::on_keyboard_data(const char* data, size_t len) {
             // cancel the pinyin and pass the byte straight through.
             if (byte == 0x03 || byte == 0x04 || byte == 0x1a) {
                 ime_->cancel();
-                selected_candidate_ = 0;
                 queue_for_shell(std::vector<uint8_t>{byte});
                 need_render_ = true;
                 continue;
@@ -757,9 +781,14 @@ void App::on_keyboard_data(const char* data, size_t len) {
                                      !input_processor_.in_escape() && is_punct_key(static_cast<char>(byte));
         if (ime_->mode() == ImeMode::Chinese && byte >= 'a' && byte <= 'z' && !completed_escape &&
             !input_processor_.in_escape()) {
-            selected_candidate_ = 0;
-            need_render_ = ime_feed(static_cast<char>(byte));
-            continue;
+            if (ime_feed(static_cast<char>(byte))) {
+                need_render_ = true;
+                continue;
+            }
+            // rime declined it (no session or no schema): the key is not ours,
+            // so it falls through to the PTY instead of vanishing. That is the
+            // state a broken install is in -- [拼] shown, nothing typed -- and
+            // letting the letter reach the shell at least makes it visible.
         }
         if (chinese_ime_key) {
             // Punctuation in Chinese mode belongs to librime's punctuator, which
@@ -783,11 +812,12 @@ void App::on_keyboard_data(const char* data, size_t len) {
     // A lone ESC (no sequence byte followed it in this batch) cancels the
     // composition. A completed sequence (ESC[C …) was handled as candidate
     // paging above and leaves the state machine in Normal, so it cannot land
-    // here — checking the byte instead of the batch used to swallow arrows.
-    if (input_processor_.in_escape() && ime_ && ime_->state() != ImeState::Inactive) {
+    // here. A partial sequence (ESC [ awaiting its final) is not a lone ESC:
+    // treating it as one canceled the composition whenever a read boundary
+    // split an arrow key.
+    if (input_processor_.lone_escape() && ime_ && ime_->state() != ImeState::Inactive) {
         spdlog::debug("IME composing: ESC cancels composition");
         ime_->cancel();
-        selected_candidate_ = 0;
         input_processor_.reset();
         render();
     }
@@ -798,7 +828,7 @@ void App::on_keyboard_data(const char* data, size_t len) {
     // the ESC is forwarded to the shell as an independent keypress. If the
     // user's next key completes the sequence first, the timer is cancelled at
     // the top of the next on_keyboard_data call.
-    if (event_loop_ && !settings_state_.visible && input_processor_.in_escape()) {
+    if (event_loop_ && !settings_state_.visible && input_processor_.lone_escape()) {
         esc_timer_id_ = event_loop_->set_timer(
             [this]() {
                 spdlog::debug("Orphaned-ESC timeout: forwarding lone ESC");
@@ -861,6 +891,10 @@ void App::on_quit(int signum) {
         event_loop_->clear_timer(esc_timer_id_);
         esc_timer_id_ = 0;
     }
+    // Bytes typed in the current batch have not reached the child yet; a quit
+    // signal must not leave them in the accumulator (the quit chord path
+    // flushes for the same reason).
+    flush_tx_batch();
     renderer_.restore();
     initialized_ = false;
 }
@@ -893,10 +927,6 @@ int App::tty_fd() const {
     return renderer_.get_tty_fd();
 }
 
-const LanguageConfig& App::current_language() const {
-    return language_manager_.current();
-}
-
 bool App::switch_language(const std::string& lang_id) {
     return language_manager_.switch_language(lang_id);
 }
@@ -914,21 +944,16 @@ std::vector<std::pair<std::string, std::string>> App::available_ui_languages() {
 }
 
 void App::toggle_settings() {
-    bool was_visible = settings_state_.visible;
-    settings_state_.visible = !settings_state_.visible;
     if (settings_state_.visible) {
-        ui::settings_init(settings_state_, config_);
-    } else if (was_visible && screen_) {
-        // The settings panel drew a fullscreen overlay (ESC[2J); restore the
-        // shell view from the Screen grid before repainting the status bar,
-        // otherwise the stale settings content remains on screen.
-        renderer_.redraw_shell(*screen_);
+        // Same path as Esc / Tab / the Close row: hide, restore the shell
+        // view, save the config and repaint. Ctrl+A S used to skip the save,
+        // so changes made and then closed that way were lost.
+        on_settings_close();
+        return;
     }
+    settings_state_.visible = true;
+    ui::settings_init(settings_state_, config_);
     render();
-}
-
-bool App::is_settings_visible() const {
-    return settings_state_.visible;
 }
 
 void App::on_settings_change(const std::string& key, const std::string& value) {
@@ -940,12 +965,26 @@ void App::on_settings_change(const std::string& key, const std::string& value) {
         config_.ui_language = value;
         // Re-init settings to update labels
         ui::settings_init(settings_state_, config_);
+    } else if (key == "language") {
+        // LanguageManager validates the id and fires on_language_change, which
+        // selects the (fuzzy-aware) rime schema. Persist the choice only when
+        // the switch really happened.
+        if (language_manager_.switch_language(value)) {
+            config_.active_language = value;
+        }
     } else if (key == "max_candidates") {
         // The settings row offers the single-digit options "1".."9".
         const int requested = value.empty() ? 0 : value[0] - '0';
         config_.max_candidates = std::max(1, std::min(9, requested));
         candidate_window_ = 0;
         spdlog::info("Candidate cap set to {}", config_.max_candidates);
+    } else if (key == "show_mode_indicator") {
+        config_.show_mode_indicator = (value == "on");
+        spdlog::info("Mode indicator {}", config_.show_mode_indicator ? "shown" : "hidden");
+    } else if (key == "candidate_bar_position") {
+        config_.candidate_bar_position = (value == "top") ? "top" : "bottom";
+        renderer_.set_bar_position(config_.candidate_bar_position == "top");
+        spdlog::info("Candidate bar position: {}", config_.candidate_bar_position);
     } else if (key.rfind("fuzzy_", 0) == 0) {
         // One of the per-group fuzzy toggles: fuzzy_zh_z / fuzzy_n_l / fuzzy_r /
         // fuzzy_hu_f / fuzzy_nose. The engine maps the resulting group set to a
@@ -988,7 +1027,9 @@ void App::on_settings_close() {
 void App::on_language_change(const LanguageConfig& lang) {
     spdlog::info("Language changed to: {} ({})", lang.name, lang.schema);
     if (ime_ && !lang.schema.empty()) {
-        ime_->select_schema(lang.schema);
+        // Same mapping as init() and the settings toggles: selecting the bare
+        // schema here would silently drop the fuzzy groups.
+        ime_->select_schema(ime_->fuzzy_variant(lang.schema));
     }
     render();
 }

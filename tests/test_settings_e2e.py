@@ -208,6 +208,22 @@ def test_settings():
         print(f"  {config_file} has ui_language=en: {persisted}")
         results.append(persisted)
 
+        # Test 7: one write can close the panel AND carry more keys. The bytes
+        # after the closing ESC belong to the shell, not to a panel that is
+        # gone. Observed through the shell: the probe only runs if it got them.
+        print("\nTest 7: Keys after a mid-batch close reach the shell")
+        drain()
+        send(master_fd, b"\x01s")
+        ok, _ = poll_until(master_fd, b"", r'UI Language', timeout=10.0)
+        drain()
+        send(master_fd, b"\x1b" + b"echo MIDBATCH42\r")  # ESC closes, rest is shell input
+        ok, buf = poll_until(master_fd, b"", r'MIDBATCH42', timeout=10.0)
+        screen = clean_ansi(buf.decode('utf-8', errors='replace'))
+        print(f"  Screen preview: {repr(screen[:200])}")
+        after_close = ok and 'MIDBATCH42' in screen
+        print(f"  Post-close bytes reached the shell: {after_close}")
+        results.append(after_close)
+
         print(f"\n=== Results: {sum(results)}/{len(results)} passed ===")
         return all(results)
 
