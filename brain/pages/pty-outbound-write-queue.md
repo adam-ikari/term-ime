@@ -5,7 +5,7 @@ category: decision
 status: active
 tags: [pty, libuv, write, ime]
 created: "2026-09-28T14:20:03"
-updated: "2026-09-28T18:42:24"
+updated: "2026-12-16T01:40:23"
 ---
 
 <!-- compiled_truth -->
@@ -68,4 +68,10 @@ updated: "2026-09-28T18:42:24"
   kind: decision
   summary: Rewrote compiled_truth to the new best understanding
   source: "2026-09-29 端到端投递检查 tests/test_paste_delivery.py + 双向 A/B"
+  affects: [pty-outbound-write-queue]
+
+- time: 2026-12-16T01:40:23
+  kind: evidence
+  summary: "1 MiB 粘贴 + 15s 停摆读者复测：队列溢出是文档化行为（108 次 drop、4095 字节单写上限），送达前缀与原文逐字节一致。test_pty 新增 OverflowKeepsTheOldestPrefixWasSent 锁住「队列保留最旧未发前缀」；test_paste_delivery 的 --stall 失败改为按文档判定（前缀一致且丢尾巴且日志有 drop 才 PASS(order)）。非 stall 的 1 MiB 仍逐字节完整"
+  source: "2026-12-16 积压清理（Quadra 指派）"
   affects: [pty-outbound-write-queue]
