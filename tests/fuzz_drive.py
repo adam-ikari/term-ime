@@ -22,17 +22,19 @@ WHAT THIS DOES NOT CATCH — read before trusting a clean run:
   - Wrong output. Survival says nothing about whether the right bytes reached the
     shell. The behavioural invariants live in the named e2e suites; this only
     covers "did it fall over".
-  - Hangs. A process that wedges but stays alive reads as ok (verified: a
-    `sleep 600` stand-in passes). Detecting that needs a liveness probe, which
-    this does not do.
-  - Anything after the sequence: the app is killed at the end of each round, so
-    a crash on shutdown or on the first keystroke after a long idle is invisible.
+  - Hangs in the middle of a "wait" action longer than the probe's patience:
+    a liveness probe (alternating resize, bounded read) runs after every step,
+    so a wedged loop is reported as "hung", but a process that blocks for a
+    single long syscall can still slip past it.
+  - Anything after the sequence: shutdown IS checked now (the quit chord
+    Ctrl+A Ctrl+C is sent and the exit status inspected), but a crash on the
+    first keystroke after a long idle is still invisible.
 
 Validated by mutation, since a survival check that cannot fail is worthless:
 pointing BIN at `exit 3` reports "exited at step 0", pointing it at a
 `kill -SEGV` reports "signal 11" (both make all four probes report died), and a
-stand-in that merely hangs is reported ok,
-which is the known gap above.
+`sleep 600` stand-in is now reported "hung" by the liveness probe (it used to
+pass as ok).
 
 Usage:
     python3 tests/fuzz_drive.py [rounds] [steps_per_round] [seed]
@@ -85,6 +87,59 @@ def drive(actions, home):
     except OSError:
         pass
 
+    # Liveness: a resize is processed by the same loop that reads keys, and a
+    # live app answers it by repainting. A wedged process keeps the pty open and
+    # never exits, so "still alive" alone cannot see a hang (a sleep-600
+    # stand-in passed). Each step therefore ends with a resize probe and a
+    # bounded read: no output at all after it means the loop is not running.
+    probe_size = [30, 100]
+
+    def responsive(timeout=3.0):
+        # Alternate between two sizes: a resize to the SAME size may be
+        # short-circuited (no repaint), which would read as a hang.
+        probe_size[1] = 100 if probe_size[1] == 120 else 120
+        try:
+            fcntl.ioctl(master, termios.TIOCSWINSZ,
+                        struct.pack("HHHH", probe_size[0], probe_size[1], 0, 0))
+        except OSError:
+            return False
+        end = time.time() + timeout
+        while time.time() < end:
+            try:
+                ready = select.select([master], [], [], 0.1)[0]
+            except OSError:
+                return False
+            if ready:
+                try:
+                    if os.read(master, 65536):
+                        return True
+                except OSError:
+                    return False
+        # No output is not yet a hang: the app may repaint a moment later, and a
+        # resize is only requested (the signal is delivered asynchronously).
+        # Probe again -- a hang still answers nothing, so this only removes the
+        # false positive, it cannot hide one.
+        time.sleep(0.3)
+        probe_size[1] = 100 if probe_size[1] == 120 else 120
+        try:
+            fcntl.ioctl(master, termios.TIOCSWINSZ,
+                        struct.pack("HHHH", probe_size[0], probe_size[1], 0, 0))
+        except OSError:
+            return False
+        end = time.time() + timeout
+        while time.time() < end:
+            try:
+                ready = select.select([master], [], [], 0.1)[0]
+            except OSError:
+                return False
+            if ready:
+                try:
+                    if os.read(master, 65536):
+                        return True
+                except OSError:
+                    return False
+        return False
+
     status, detail = "ok", ""
     for i, act in enumerate(actions):
         try:
@@ -121,6 +176,9 @@ def drive(actions, home):
                 os.read(master, 65536)
         except OSError:
             pass
+        if not responsive():
+            status, detail = "hung", "no repaint after step %d (%r)" % (i, act)
+            break
 
     # Give it a moment, then check it is still alive and responsive.
     if status == "ok":
@@ -132,6 +190,33 @@ def drive(actions, home):
                 detail = "exited after the last step"
         except ChildProcessError:
             status, detail = "died", "reaped after the last step"
+
+    # Shutdown is part of the run: a crash while closing handles showed up
+    # nowhere while every round ended in SIGKILL. Send the quit chord and wait
+    # for a clean exit; anything else (hang, signal, non-zero code) is a finding.
+    if status == "ok":
+        try:
+            # Ctrl+A Ctrl+C is the quit chord (Ctrl+A q is not bound).
+            os.write(master, b"\x01\x03")
+        except OSError:
+            pass
+        end = time.time() + 5.0
+        while time.time() < end:
+            try:
+                wpid, wstatus = os.waitpid(pid, os.WNOHANG)
+            except ChildProcessError:
+                wpid, wstatus = pid, 0
+            if wpid == pid:
+                if os.WIFSIGNALED(wstatus):
+                    status = "died"
+                    detail = "shutdown: signal %d" % WTERMSIG(wstatus)
+                elif os.WEXITSTATUS(wstatus) != 0:
+                    status = "died"
+                    detail = "shutdown: exit code %d" % os.WEXITSTATUS(wstatus)
+                break
+            time.sleep(0.05)
+        else:
+            status, detail = "hung", "did not exit within 5s of the quit chord"
 
     try:
         os.kill(pid, signal.SIGKILL)
