@@ -125,6 +125,7 @@ def test_settings_panel():
         return False
 
     # Hermetic environment: keep config/logs out of the real HOME.
+    # KEEP_TMP=1 keeps the app's log (it lives under HOME) for a failing run.
     tmp_home = tempfile.mkdtemp(prefix="term-ime-panel-e2e-")
     home = os.path.join(tmp_home, "home")
     config_home = os.path.join(tmp_home, "config")
@@ -325,13 +326,21 @@ def test_settings_panel():
         # visible again; the changed setting must also be persisted.
         print("\n[Test 7] Close settings (ESC)")
         drain(master_fd)
+        # ESC and the probe in ONE write: the ESC is then just the panel's
+        # cancel key in this batch, and the rest is processed as ordinary input
+        # right after it. Sent separately (old code: ESC, drain, probe), the
+        # 50ms orphaned-ESC timer can fire between the two writes and forward a
+        # bare ESC into the shell's line -- first byte of the probe lost
+        # ("secho: not found"), reproduced at roughly 1 run in 5.
         send(master_fd, b"\x1b")
-        drain(master_fd)
         # Probe the shell rather than matching a prompt string: $SHELL and its
         # startup files decide what a prompt looks like, so only the evaluated
         # probe proves the shell view is live again.
         send(master_fd, b"echo SHELLVIEW$((6*7))\r")
-        ok, buf = poll_until(master_fd, b"", r'SHELLVIEW42', timeout=10.0)
+        # Match the shell's answer, not the probe's echo: with the echo in the
+        # stream, "SHELLVIEW42" appears even when the shell ran "secho..." and
+        # failed, which reported shell_back=True for a dead probe.
+        ok, buf = poll_until(master_fd, b"", r'SHELLVIEW42\r', timeout=10.0)
         screen = clean_ansi(buf.decode('utf-8', errors='replace'))
         print(f"  Output length: {len(buf)} bytes")
         print(f"  Screen preview: {repr(screen[:200])}")
@@ -381,7 +390,10 @@ def test_settings_panel():
             os.close(master_fd)
         except OSError:
             pass
-        shutil.rmtree(tmp_home, ignore_errors=True)
+        if not os.environ.get("KEEP_TMP"):
+            shutil.rmtree(tmp_home, ignore_errors=True)
+        else:
+            print(f"  kept: {tmp_home}")
 
 if __name__ == "__main__":
     success = test_settings_panel()
