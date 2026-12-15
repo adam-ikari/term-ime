@@ -319,6 +319,46 @@ EXPECT_CASES = {
          ms.Printable("[7"), ms.Enter(), ms.Wait(ms=300)],
         "7 [拼]",
     ),
+    # The panel is a fullscreen overlay, but it must not hide the ANSWER to a
+    # query the child is blocked on: a program waiting on 6n would hang while
+    # the user keeps the panel open. The child asks after a delay, od prints
+    # the reply, and the panel is closed again.
+    "query-in-panel": (
+        [ms.Printable("stty -icanon -echo; sleep 1; printf '\\033[4;2H\\033[6n'; "
+                      "od -An -tx1 -N 6; stty icanon echo"),
+         ms.Enter(),
+         ms.Wait(ms=300),
+         ms.CtrlA(next="s", other_byte=115),
+         ms.Wait(ms=2500),
+         ms.CtrlA(next="s", other_byte=115),
+         ms.Wait(ms=500)],
+        "1b 5b 34 3b 32 52",
+    ),
+    # A paste must arrive byte for byte and in order: the marker bytes sit at
+    # both ends and in the middle, so a reordered or truncated paste misses one.
+    # (Mutation-checked on the input side -- feeding "BDCEF" instead of
+    # "BCDEF" fails this case -- because no pre-fix build reproduces the old
+    # byte-at-a-time reordering: that needed queue overflow under load, which
+    # a 133-byte paste does not reach.)
+    "paste-order": (
+        # cat accumulates the paste, then od prints it: od reads ALL of its
+        # input before writing anything, so the markers cannot be printed
+        # before the tail has arrived.
+        # The reader gets the expected length up front, so it stops after
+        # exactly that many bytes: waiting for Ctrl-D would need a second,
+        # separate write (a paste and the EOF must not share a batch), and a
+        # timed read could truncate the paste.
+        [ms.Printable("stty -icanon -echo; head -c %d > /tmp/fuzz_paste.$$; "
+                      "od -An -tx1 -v /tmp/fuzz_paste.$$ | tr -d ' \\n'; "
+                      "rm -f /tmp/fuzz_paste.$$; stty icanon echo" % (64 + 5 + 64)),
+         ms.Enter(),
+         ms.Wait(ms=300),
+         ms.Printable("A" * 64 + "BCDEF" + "G" * 64),
+         ms.Wait(ms=800)],
+        # One percent of the paste reordered breaks the run; the old byte-at-a-
+        # time writer could reorder, so an exact run is the discriminator.
+        "41" * 64 + "4243444546" + "47" * 64,
+    ),
     "torn-sequence": (
         [ms.CtrlA(next="space", other_byte=95),
          ms.Printable("ni"),
