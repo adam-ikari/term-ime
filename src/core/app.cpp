@@ -846,6 +846,15 @@ void App::on_keyboard_data(const char* data, size_t len) {
     // user's next key completes the sequence first, the timer is cancelled at
     // the top of the next on_keyboard_data call.
     if (event_loop_ && !settings_state_.visible && input_processor_.lone_escape()) {
+        // A timer left over from an earlier lone ESC (the panel closed on it,
+        // or the batch kept the ESC pending) would fire later and forward a
+        // stale ESC into the middle of the shell's line -- observed as the
+        // first byte of a probe command vanishing ("cho: not found"). Re-arm
+        // only after clearing the old one.
+        if (esc_timer_id_ != 0) {
+            event_loop_->clear_timer(esc_timer_id_);
+            esc_timer_id_ = 0;
+        }
         esc_timer_id_ = event_loop_->set_timer(
             [this]() {
                 spdlog::debug("Orphaned-ESC timeout: forwarding lone ESC");

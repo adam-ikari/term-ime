@@ -28,10 +28,15 @@ Alacritty 任一，ssh 进去也可以）。
 | 8 | 顶部模式下打开设置面板（`Ctrl+A S`），用 `候选栏位置` 行切回底部并关闭 | 栏立刻移到最后一行，shell 视图重绘正确 |
 | 9 | 底部模式重复 5、6 | vim/less 占第 1..N-1 行，栏在最后一行 |
 | 10 | 任意模式下窗口 resize（拖拽终端边框） | 栏跟随位置移动，内容不丢、不错位 |
+| 11 | 底部模式下 `stty -icanon -echo; printf '\033[3;5H\033[6n'; dd bs=6 count=1 2>/dev/null | cat -v; stty icanon echo` | 输出 `^[[3;5R`，且光标实际停在**第 3 行第 5 列**（`ESC[3;5H` 真的定位了，不只是回复数字对） |
+| 12 | 顶部模式（origin mode 开）下重复 11 | 回复与光标位置一致：`ESC[3;5H` 的 3 是相对 shell 区（第 2 行起），实际屏幕行 = 3+1；如果回复与屏幕位置不符，说明 origin mode 的外层映射有偏差，记录两者 |
 
 ## 已知偏差记录
 
 - 若某项失败，记下终端名与版本（`echo $TERM`）、`stty size` 与截图。
+- 第 11/12 项是 CPR 的像素级验证：裸 pty 的 e2e（`tests/test_display_config.py`
+  的 `cpr:` 用例）只断言 term-ime 发出的完整回复 `^[[3;5R`，不能证明外层终端
+  把光标真的放在那里。
 - 全屏程序自身会改滚动区/origin mode；规则 6 的修复路径（`forward_output`
   置标记后重新断言布局并从 `Screen` 重绘）应在该项失败时被观察到，而不是
   静默错位。

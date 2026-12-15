@@ -413,6 +413,41 @@ def run_modified_key_case():
     finally:
         s.close()
 
+def run_control_sequence_case():
+    """Mode-setting sequences reach the child while composing.
+
+    Bracketed paste (ESC[200~) and mouse reporting (ESC[<...M) are how full-
+    screen programs and paste-aware shells talk to the terminal. They are
+    private-mode CSI sequences, not keys, so the IME must not claim or drop
+    them -- a composing user should still be able to paste or click.
+    """
+    s = Session([])
+    try:
+        if not s.wait_for(r"\[EN\]|\[拼\]", seconds=120.0):
+            check("control: ready", False)
+            return
+        s.send(b"\x01 ")
+        s.wait_for(r"\[拼\]", seconds=8.0)
+        s.send(b"ni")
+        time.sleep(1.2)
+        s.send(b"\x1b")               # cancel: the IME must not eat the od command's letters
+        time.sleep(0.6)
+        s.send(b"\x01 ")              # 英文
+        time.sleep(0.5)
+        for name, seq, want in [
+            ("mouse report", b"\x1b[<0;5;5M", b"1b 5b 3c 30 3b 35 3b 35 4d"),
+            ("bracketed paste start", b"\x1b[200~", b"1b 5b 32 30 30 7e"),
+        ]:
+            s.send(b"stty -icanon -echo; od -An -tx1 -N %d; stty icanon echo\r" % len(seq))
+            time.sleep(1.0)
+            s.read(0.4)
+            s.send(seq)
+            time.sleep(1.0)
+            raw = s.read(1.0)
+            check(f"control: {name} reached the child", want in raw, repr(raw[-40:]))
+    finally:
+        s.close()
+
 def run_resize_case():
     """A resize must re-fit the candidate bar to the new width, mid-composition.
 
@@ -721,6 +756,7 @@ def main() -> int:
     run_unswallowed_digit_case()
     run_escape_sequence_case()
     run_modified_key_case()
+    run_control_sequence_case()
     run_key_exhaustion_case()
     run_resize_case()
 

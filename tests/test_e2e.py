@@ -142,7 +142,10 @@ def test_quick():
             print("  ✗ No input recognized")
             results.append(False)
 
-        # Cancel the composition with ESC
+        # Cancel the composition with ESC, then the orphaned-ESC timer makes a
+        # SECOND ESC to the shell possible: leave enough time for it to fire
+        # before the next test reads, or it lands in the middle of that test's
+        # input (a stale ESC was seen eating the first byte of the next line).
         send(master_fd, b"\x1b")
         time.sleep(0.3)
         read_all(master_fd, 0.3)

@@ -239,10 +239,13 @@ def run_query_case():
         ok, _ = s.wait_for(rb"\^A")
         check("query: ready", ok)
         s.read(0.3)
-        s.send(b"stty -icanon -echo; printf '\\033[3;5H\\033[6n'; od -An -c -N 6; stty icanon echo\r")
+        # cat -v instead of od: the WHOLE reply stays readable as one token
+        # ("^[[3;5R"), so a wrong row or column cannot hide behind od's
+        # column layout.
+        s.send(b"stty -icanon -echo; printf '\\033[3;5H\\033[6n'; dd bs=6 count=1 2>/dev/null | cat -v; stty icanon echo\r")
         time.sleep(1.5)
         out = clean(s.read(1.0))
-        check("cpr: shadow coordinates answered", "033   [   3   ;   5   R" in out, out[-60:].replace("\n", " "))
+        check("cpr: shadow coordinates answered", "^[[3;5R" in out, out[-60:].replace("\n", " "))
         # OSC 11 query: the outer terminal (a bare pty here) never answers, so
         # the observable is that the bytes were forwarded unchanged. clean()
         # turns BEL and ESC into ^G / ^[, hence the textual form.
