@@ -16,9 +16,11 @@ int main() {
 
     std::cout << "=== Settings Panel Test ===\n\n";
 
-    // Create settings state
+    // Create settings state. AppConfig's constructor leaves languages empty;
+    // the real app always gets a non-empty list from AppConfig::load().
     SettingsState state;
     AppConfig config;
+    config.languages = AppConfig::default_languages();
 
     // Test 1: Initialize settings
     std::cout << "Test 1: Initialize settings from config\n";
@@ -29,6 +31,56 @@ int main() {
         std::cout << " (options: " << item.options.size() << ")\n";
     }
     std::cout << "\n";
+
+    // Test 1b: the config-backed rows exist and map to the keys they claim.
+    std::cout << "Test 1b: Config rows\n";
+    auto index_of = [&](const std::string& key) -> int {
+        for (size_t i = 0; i < state.items.size(); ++i) {
+            if (state.items[i].key == key)
+                return static_cast<int>(i);
+        }
+        return -1;
+    };
+    const int mode_idx = index_of("show_mode_indicator");
+    const int pos_idx = index_of("candidate_bar_position");
+    const int lang_idx = index_of("language");
+    const bool rows_present =
+        mode_idx >= 0 && pos_idx >= 0 && lang_idx >= 0 &&
+        state.items[mode_idx].options == std::vector<std::string>{"off", "on"} &&
+        state.items[pos_idx].options == std::vector<std::string>{"bottom", "top"} &&
+        state.items[lang_idx].value == config.active_language;
+    std::cout << "  rows wired: " << (rows_present ? "yes" : "no") << "\n";
+
+    std::string changed_key;
+    std::string changed_value;
+    state.on_change = [&](const std::string& k, const std::string& v) {
+        changed_key = k;
+        changed_value = v;
+    };
+    state.focus_index = mode_idx;  // 模式指示 (on -> off with 'h')
+    settings_handle_key(state, 'h');
+    const bool mode_mapped = changed_key == "show_mode_indicator" && changed_value == "off";
+    changed_key.clear();
+    changed_value.clear();
+    state.focus_index = pos_idx;  // 候选栏位置 (bottom -> top with 'l')
+    settings_handle_key(state, 'l');
+    const bool pos_mapped = changed_key == "candidate_bar_position" && changed_value == "top";
+
+    // Input language with two entries: right arrow moves to the second one and
+    // reports its id, which is what App hands to LanguageManager.
+    AppConfig two = config;
+    two.languages.push_back({"zh-Hant", "繁體中文", "luna_pinyin", true});
+    settings_init(state, two);
+    changed_key.clear();
+    changed_value.clear();
+    state.focus_index = index_of("language");
+    settings_handle_key(state, 'l');
+    const bool lang_mapped = changed_key == "language" && changed_value == "zh-Hant";
+    std::cout << "  change callbacks: mode=" << mode_mapped << " position=" << pos_mapped
+              << " language=" << lang_mapped << "\n\n";
+    if (!rows_present || !mode_mapped || !pos_mapped || !lang_mapped)
+        return 1;
+    settings_init(state, config);  // back to defaults for the tests below
 
     // Test 2: Render settings panel
     std::cout << "Test 2: Render settings panel\n";

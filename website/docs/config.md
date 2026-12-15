@@ -16,6 +16,8 @@ sidebar_position: 3
   "active_language": "zh-Hans",
   "ui_language": "zh-CN",
   "max_candidates": 9,
+  "show_mode_indicator": true,
+  "candidate_bar_position": "bottom",
   "fuzzy_groups": ["zh_z", "n_l", "r", "hu_f", "nose"],
   "log_level": "warn"
 }
@@ -29,6 +31,8 @@ sidebar_position: 3
 | `active_language` | string | `zh-Hans` | 当前激活的语言 |
 | `ui_language` | string | `zh-CN` | 界面显示语言 |
 | `max_candidates` | int | `9` | 每页候选词数量上限(1-9,越界自动钳制) |
+| `show_mode_indicator` | bool | `true` | 状态栏是否显示 `[拼]`/`[EN]` 模式指示；关掉后腾出的列归候选词 |
+| `candidate_bar_position` | string | `bottom` | 候选/状态栏位置：`bottom`（最后一行）或 `top`（第一行，shell 区随之下移一行） |
 | `fuzzy_groups` | array | `["zh_z","n_l","r","hu_f","nose"]` | 模糊音开关（每组独立）：`zh_z` 平翘舌、`n_l` n/l、`r` r 系、`hu_f` h/f、`nose` 前后鼻音；空数组 = 精确拼音。旧配置 `fuzzy_pinyin`（bool）仍兼容读取 |
 | `shell` | string | `$SHELL`，取不到则 `/bin/bash` | 启动时在最外层 PTY 里跑的 shell |
 | `rime_shared_data_dir` | string | 空 | 拼音数据目录。留空自动查找（离二进制最近的 `share/term-ime/rime-data` 优先，见更新日志 v1.1.4）；填了就直接用，不再搜索。数据在非常规位置、或机器上另有系统 `/usr/share/rime-data` 想要强行指定自己那份时才需要填 |

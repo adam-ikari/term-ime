@@ -5,7 +5,7 @@ category: decision
 status: active
 tags: [ui, settings, i18n, ftxui]
 created: "2026-09-29T03:20:44"
-updated: "2026-09-29T05:17:20"
+updated: "2026-12-15T22:44:33"
 ---
 
 <!-- compiled_truth -->
@@ -48,4 +48,16 @@ updated: "2026-09-29T05:17:20"
   kind: decision
   summary: "v1.1.6：模糊音改成 window 框 + label 改音标对 + 描述改固定槽"
   source: "2026-09-29 模糊音分组/label 改造会话"
+  affects: [settings-panel-row-budget]
+
+- time: 2026-12-11T11:59:55
+  kind: evidence
+  summary: "新增 2 个显示设置行（模式指示、候选栏位置），同时删掉标题下与分隔线前的两个空行，内容高度不变。tests/test_settings.cpp Test 7 在 60x20/80x20/80x24、10 个焦点（9 项 + 关闭）下仍是 20 行盒子、底部边框与描述齐全；test_settings_panel_e2e.py 的导航计数同步更新后通过。"
+  source: "2026-12-11 显示配置接线"
+  affects: [settings-panel-row-budget]
+
+- time: 2026-12-15T22:44:33
+  kind: evidence
+  summary: "输入语言行加入（语言枚举），同时删掉装饰分隔线：内容高度仍 18。Test 7 现在走 11 个焦点（10 项 + 关闭），60x20/80x20/80x24 下盒子仍 20 行。"
+  source: "2026-12-11 未完成功能轮"
   affects: [settings-panel-row-budget]

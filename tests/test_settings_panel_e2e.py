@@ -221,10 +221,10 @@ def test_settings_panel():
             return False
 
         # Test 3: Navigate down with 'j'. Focus moves from the ui-language row
-        # to the candidates row (the panel has two rows plus the Close item).
+        # past the input-language row to the candidates row.
         print("\n[Test 3] Navigate down (j key)")
         drain(master_fd)
-        send(master_fd, b"j")
+        send(master_fd, b"jj")
         ok, buf = poll_until(master_fd, b"", row_focus_re('候选词数量'), timeout=5.0)
         screen = clean_ansi(buf.decode('utf-8', errors='replace'))
         print(f"  Screen preview: {repr(screen[:150])}")
@@ -234,12 +234,12 @@ def test_settings_panel():
         print(f"  Candidates row focused: {cand_focused}, ui row unfocused: {ui_unfocused}")
         results.append(("Navigate j", cand_focused and ui_unfocused))
 
-        # Test 4: Arrow navigation. Down walks on to the first fuzzy row (zh⇄z),
-        # then across the five fuzzy rows to Close; up walks back to the
-        # candidates row.
+        # Test 4: Arrow navigation. Down walks past the two display rows to the
+        # first fuzzy row (zh⇄z), then across the five fuzzy rows to Close; up
+        # walks back to the candidates row.
         print("\n[Test 4] Navigate with arrow keys")
         drain(master_fd)
-        send(master_fd, b"\x1b[B")  # down -> first fuzzy row (zh⇄z)
+        send(master_fd, b"\x1b[B" * 3)  # down -> mode indicator, bar position, zh⇄z
         ok, buf = poll_until(master_fd, b"", row_focus_re('zh⇄z'), timeout=5.0)
         # poll_until returns the moment the focus marker matches, but the frame
         # arrives in several reads and the description line can still be in
@@ -260,7 +260,7 @@ def test_settings_panel():
         screen = clean_ansi(buf.decode('utf-8', errors='replace'))
         close_focused = ok and bool(re.search(r'>\s*关闭\s*<', screen))
         drain(master_fd)
-        send(master_fd, b"\x1b[A" * 6)  # up six -> candidates row
+        send(master_fd, b"\x1b[A" * 8)  # up eight -> candidates row
         ok, buf = poll_until(master_fd, b"", row_focus_re('候选词数量'), timeout=5.0)
         screen = clean_ansi(buf.decode('utf-8', errors='replace'))
         back_ok = ok and bool(row_focus_re('候选词数量').search(screen))
@@ -287,7 +287,7 @@ def test_settings_panel():
         # default the later tests and the config persistence check assume.
         print("\n[Test 5b] Toggle a fuzzy group off and back on")
         drain(master_fd)
-        send(master_fd, b"\x1b[B")  # 候选词数量 -> zh⇄z (the header is not focusable)
+        send(master_fd, b"\x1b[B" * 3)  # 候选词数量 -> 模式指示 -> 候选栏位置 -> zh⇄z
         ok, buf = poll_until(master_fd, b"", row_focus_re('zh⇄z'), timeout=5.0)
         screen = clean_ansi(buf.decode('utf-8', errors='replace'))
         drain(master_fd)
@@ -299,15 +299,16 @@ def test_settings_panel():
         toggled = ok and ok_off and ok_on
         print(f"  Row focused: {ok}, flipped to 关: {bool(ok_off)}, back to 开: {bool(ok_on)}")
         results.append(("Toggle fuzzy group", toggled))
-        # Back on the candidates row for the next test.
-        send(master_fd, b"k")
+        # Back on the candidates row for the next test (three rows up).
+        send(master_fd, b"kkk")
         poll_until(master_fd, b"", row_focus_re('候选词数量'), timeout=5.0)
 
-        # Test 6: 'k' back up to the ui-language row, then 'h' switches the UI
-        # language; the panel re-labels itself in English.
+        # Test 6: 'k' back up past the input-language row to the ui-language
+        # row, then 'h' switches the UI language; the panel re-labels itself in
+        # English.
         print("\n[Test 6] Navigate up (k key) and switch UI language")
         drain(master_fd)
-        send(master_fd, b"k")
+        send(master_fd, b"kk")
         poll_until(master_fd, b"", row_focus_re('界面语言'), timeout=5.0)
         drain(master_fd)
         send(master_fd, b"h")
