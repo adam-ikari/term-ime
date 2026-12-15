@@ -5,29 +5,36 @@ category: decision
 status: active
 tags: [terminal, parser, architecture, query]
 created: "2026-09-17T15:26:24"
-updated: "2026-09-17T15:26:40"
+updated: "2026-12-16T00:24:04"
 ---
 
 <!-- compiled_truth -->
-## 事实
+## 现状（2026-12-16 起，取代 2026-09-17 的「全部透传」）
 
-term-ime 是 passthrough 架构:PTY 输出经 on_pty_data 原样 forward_output 到真实终端(stdout),真实终端是查询的权威回答者;shell 收到的回答经 stdin → InputProcessor → pty_.write 回流。
+查询分两类，边界是「答案是否依赖 shadow 状态」：
 
-因此以下已天然实现(实证 4/4 PASS):
-- OSC 透传:标题 `ESC]0;...`、超链接 `ESC]8;;...`、剪贴板、颜色查询 OSC 4/10/11
-- SGR/DSR 光标位置报告 `ESC[6n` / `ESC[?6n` 往返
-- DA1 设备属性 `ESC[c` 转发
+1. **由 term-ime 回答（shadow Screen 是权威）**：CPR `ESC[6n` 与 DSR 状态 `ESC[5n`。
+   term-ime 独占外层 alt-screen、滚动区与 origin mode（[[status-bar-owns-last-row]]、
+   [[child-output-filter]]），子进程问真实终端拿到的坐标不是它看到的坐标。
+   `Parser::handle_csi` 的 `'n'` 分支生成回复，`Parser::take_reply()` 取走，
+   `App::on_pty_data` 写入子进程 pty 并立即 flush（不在键盘批次里，没有别的
+   flush 点）。坐标：Screen 0-based → 1-based；origin mode 下行号相对滚动区，
+   并钳制在区域内。
+2. **继续透传给真实终端**：DA1/DA2（`ESC[c` / `ESC[>c`，身份）、OSC 4/10/11
+   颜色（显示能力）。它们不依赖 shadow 状态。真实终端也不会回答 6n/5n 给
+   term-ime 的子进程（term-ime 是唯一写子进程 pty 的一方），所以不存在双重应答。
 
-## 约束
+## 仍然成立的部分
 
-1. **不要自建查询响应机制**。term-ime 如果自己回 DSR/OSC 查询,会与真实终端双重应答、产生冲突。查询只透传。
-2. parser 的 OSC/私有 CSI swallow 只是**不写内部网格**(Screen grid 不含控制序列),不代表丢弃——字节仍经 forward_output 原样到真实终端。
-3. 已知限制(设计如此,非 bug):settings 面板打开时 on_pty_data 只 feed parser 不 forward_output(面板是覆盖层,不该被 shell 输出污染),shell 查询会重发、不真卡死。文档化即可,不写代码。
-4. 潜在加固(到不了必做):IME composing 状态下 app.cpp:403-406 会丢非方向键 escape(含查询响应)。仅当存在 IME 激活时 shell 前台查询的真实场景才做。
+- OSC 字符串体不写内部网格，但字节原样转发（parser 的 swallow 只是不落格）。
+- 设置面板打开时 on_pty_data 只 feed parser、不 forward_output：面板是覆盖层。
+- 已知限制：IME 组合态下非方向键 escape 会被丢掉。未处理。
 
 ## 为什么记录
 
-防止后人重复勘察、误以为需自答查询,或把"面板期间不转发"当成 bug 去改。
+2026-09-17 的原结论是「不自答，真实终端回答」。2026-12-11 起 term-ime 开始独占
+外层布局后该前提不再成立，2026-12-16 用户明确改为混合模型。后人不要按旧结论
+把 CPR 自答当成 bug 删掉。
 
 
 ## Timeline
@@ -42,4 +49,16 @@ term-ime 是 passthrough 架构:PTY 输出经 on_pty_data 原样 forward_output 
   kind: decision
   summary: "记录 passthrough 查询架构:查询由真实终端应答,term-ime 不自答(反自建响应机制)"
   source: "2026-09-16 M3 勘察"
+  affects: [passthrough-query-architecture]
+
+- time: 2026-12-16T00:23:46
+  kind: reversal
+  summary: "2026-12-16 用户决策改写「不自答」的范围：CPR（CSI 6n）与 DSR 状态类（5n）改由 term-ime 按 shadow Screen 自答（0-based 坐标转 1-based，考虑滚动区与 origin mode），因为 term-ime 独占外层 alt-screen/滚动区/origin mode 后，子进程问真实终端拿到的坐标不是它看到的坐标。DA1/DA2 与 OSC 颜色查询仍透传（身份与显示能力不依赖 shadow 状态）。原「不要自建查询响应机制」的约束只对后两类继续成立；双重应答冲突因此不存在（真实终端不回 6n/5n，由 term-ime 写入子进程 pty）。证据：tests/test_display_config.py 的 query 用例与 tests/test_utf8.cpp 的 CPR 单测"
+  source: "2026-12-16 积压清理（Quadra 指派）"
+  affects: [passthrough-query-architecture]
+
+- time: 2026-12-16T00:24:04
+  kind: decision
+  summary: "查询分两类：CPR/DSR 由 term-ime 按 shadow Screen 自答，DA/OSC 颜色透传"
+  source: "2026-12-16 积压清理（Quadra 指派）"
   affects: [passthrough-query-architecture]

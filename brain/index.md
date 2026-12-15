@@ -1,6 +1,6 @@
 # Brain Index
 
-_Auto-generated. Last updated 2026-12-15T15:59:56.280Z._
+_Auto-generated. Last updated 2026-12-15T16:24:04.382Z._
 
 - [branch-release-governance](pages/branch-release-governance.md) — category: decision | tags: [release, ci, branching] | 分支与发布的治理（2026-10-13 起生效）。
 - [candidate-bar-contract](pages/candidate-bar-contract.md) — category: decision | tags: [ui, candidates, rime, config] | ## 约束
@@ -29,7 +29,7 @@ _Auto-generated. Last updated 2026-12-15T15:59:56.280Z._
 - [opencc-chain-for-simplified](pages/opencc-chain-for-simplified.md) — category: decision | tags: [rime, opencc, i18n, schema] | **opencc 变体字表 `variants_ext.txt` 的位置变了两次，现在在 librime fork 里。
 - [opencc-data-decoupling](pages/opencc-data-decoupling.md) — category: decision | tags: [rime, opencc, build, portability] | ## 边界：引擎链接 libopencc，数据来自词库产物
 - [parser-stream-state-contract](pages/parser-stream-state-contract.md) — category: concept | tags: [parser, utf8, csi, osc] | `Parser` 的输入是**任意切分的字节流**——PTY 的 read 边界与转义序列边界无关。
-- [passthrough-query-architecture](pages/passthrough-query-architecture.md) — category: decision | tags: [terminal, parser, architecture, query] | ## 事实
+- [passthrough-query-architecture](pages/passthrough-query-architecture.md) — category: decision | tags: [terminal, parser, architecture, query] | ## 现状（2026-12-16 起，取代 2026-09-17 的「全部透传」）
 - [pinyin-preedit-delimiters](pages/pinyin-preedit-delimiters.md) — category: decision | tags: [ime, rime, preedit, ui] | <current best understanding — replace this with the real content>
 - [pty-outbound-write-queue](pages/pty-outbound-write-queue.md) — category: decision | tags: [pty, libuv, write, ime] | > 页面标题里的"永不丢弃"已被推翻（见时间线 reversal），当前结论以下面为准。
 - [release-binary-strip](pages/release-binary-strip.md) — category: decision | tags: [build, size, release] | 发布二进制**默认 strip**，实测 **5.4M → 4.2M（-22%）**。
