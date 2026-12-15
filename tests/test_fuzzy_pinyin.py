@@ -359,9 +359,59 @@ def run_escape_sequence_case():
         back = s.bar()
         check("escape: Up pages back", back == first,
               "%s vs %s" % (first[:3], back[:3]))
+
+        # A modified key (Ctrl-Up) is not a paging key: the IME must leave the
+        # composition alone -- it used to be classified as "not paging" and
+        # then swallowed.
+        s.send(b"\x1b[1;5A")
+        time.sleep(1.2)
+        modified = s.bar()
+        check("escape: Ctrl-Up leaves the composition alone",
+              bool(modified) and modified[0] == first[0], "%s -> %s" % (first[:1], modified[:1]))
     finally:
         s.close()
 
+
+def run_modified_key_case():
+    """A non-paging key sequence must reach the child whole while composing.
+
+    ESC[1;5A (Ctrl-Up) is a completed CSI, but sequence_paging_direction() only
+    knows the plain arrows and PageUp/PageDown. The composing branch used to
+    treat "not paging" as "not mine to forward", so the whole sequence vanished
+    -- the child never saw a keypress it was waiting for.
+    """
+    s = Session([])
+    try:
+        if not s.wait_for(r"\[EN\]|\[拼\]", seconds=120.0):
+            check("modified: ready", False)
+            return
+        s.send(b"\x01 ")
+        s.wait_for(r"\[拼\]", seconds=8.0)
+        s.send(b"ni")
+        time.sleep(1.2)
+        s.read(0.3)
+        # Raw mode + od: the child reads exactly the six bytes of ESC[1;5A and
+        # prints them, which the pty echo (interleaved with dash's own parsing
+        # of the sequence) cannot hide.
+        # English mode: the IME must not turn the command line's letters into
+        # a composition (that is what swallowed the earlier probe's output).
+        s.send(b"\x01 ")
+        time.sleep(0.5)
+        # od, not hexdump (not installed everywhere); raw mode so it reads
+        # exactly six bytes instead of waiting for a line.
+        s.send(b"stty -icanon -echo; od -An -tx1 -N 6; stty icanon echo\r")
+        time.sleep(1.0)
+        s.read(0.3)
+        s.send(b"\x1b[1;5A")
+        raw = b""
+        # Hex row: a torn forward would show only "35 41" at the end.
+        want = b"1b 5b 31 3b 35 41"
+        end_time = time.time() + 8.0
+        while want not in raw and time.time() < end_time:
+            raw += s.read(0.5)
+        check("modified: Ctrl-Up reached the child whole", want in raw, repr(raw[-60:]))
+    finally:
+        s.close()
 
 def run_resize_case():
     """A resize must re-fit the candidate bar to the new width, mid-composition.
@@ -670,6 +720,7 @@ def main() -> int:
     run_coalesced_digit_case()
     run_unswallowed_digit_case()
     run_escape_sequence_case()
+    run_modified_key_case()
     run_key_exhaustion_case()
     run_resize_case()
 

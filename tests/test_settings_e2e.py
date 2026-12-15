@@ -208,6 +208,35 @@ def test_settings():
         print(f"  {config_file} has ui_language=en: {persisted}")
         results.append(persisted)
 
+        # Test 6b: Ctrl+A S from a live composition opens the panel too.
+        # The composing branch of on_keyboard_data() intercepts keys before the
+        # chord handler, so this path is separate from Test 2's idle one.
+        print("\nTest 6b: Open settings from a composition")
+        drain()
+        send(master_fd, b"\x01 ")  # Chinese mode
+        ok, _ = poll_until(master_fd, b"", r'\[拼\]', timeout=10.0)
+        send(master_fd, b"nihao")
+        time.sleep(1.0)
+        drain()
+        send(master_fd, b"\x01s")
+        ok, buf = poll_until(master_fd, b"", r'UI Language', timeout=10.0)
+        panel_from_composition = ok
+        print(f"  Panel opened while composing: {panel_from_composition}")
+        results.append(panel_from_composition)
+        # The composition was cancelled by the panel; close it and make sure
+        # nothing stale is left composing (a leftover would swallow the shell's
+        # next keys).
+        send(master_fd, b"\x1b")
+        time.sleep(0.8)
+        drain()
+        send(master_fd, b"\x01 ")
+        time.sleep(0.4)
+        send(master_fd, b"echo COMPOSEDONE\r")
+        ok, buf = poll_until(master_fd, b"", r'COMPOSEDONE', timeout=10.0)
+        leftover_ok = ok
+        print(f"  Shell usable after the panel: {leftover_ok}")
+        results.append(leftover_ok)
+
         # Test 7: one write can close the panel AND carry more keys. The bytes
         # after the closing ESC belong to the shell, not to a panel that is
         # gone. Observed through the shell: the probe only runs if it got them.
