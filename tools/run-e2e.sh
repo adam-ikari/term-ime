@@ -35,11 +35,13 @@ flaked=()
 for suite in \
   test_settings_panel_e2e \
   test_settings_e2e \
+  test_input_language \
   test_e2e \
   test_simplified_candidates \
   test_candidate_paging \
   test_candidate_paging_hint \
   test_wide_pair \
+  test_display_config \
   test_config_types_e2e \
   test_fuzzy_pinyin \
   test_punctuation \

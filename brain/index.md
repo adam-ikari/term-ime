@@ -1,11 +1,12 @@
 # Brain Index
 
-_Auto-generated. Last updated 2026-11-10T00:08:30.608Z._
+_Auto-generated. Last updated 2026-12-15T14:44:33.418Z._
 
 - [branch-release-governance](pages/branch-release-governance.md) — category: decision | tags: [release, ci, branching] | 分支与发布的治理（2026-10-13 起生效）。
 - [candidate-bar-contract](pages/candidate-bar-contract.md) — category: decision | tags: [ui, candidates, rime, config] | ## 约束
 - [candidate-paging-hint](pages/candidate-paging-hint.md) — category: decision | tags: [ui, candidates, paging, width] | ## 不变量（2026-10-11 起；2026-10-12 两度被用户推翻）
 - [candidate-window-sentinel](pages/candidate-window-sentinel.md) — category: decision | tags: [candidate, paging, app, review] | ## 不变量（2026-10-10 起）
+- [child-output-filter](pages/child-output-filter.md) — category: decision | tags: [terminal, parser, renderer, alt-screen, multiplexer] | ## 结论
 - [config-load-sanitization](pages/config-load-sanitization.md) — category: decision | tags: [config, robustness, rime] | 配置加载侧消毒原则：**越界钳制、坏类型按缺省，且绝不丢弃整份文件**。
 - [config-runtime-binding](pages/config-runtime-binding.md) — category: decision | tags: [config, shell, logging, rime] | 配置字段只有被运行时读到才算接线。
 - [config-save-never-throws](pages/config-save-never-throws.md) — category: decision | tags: [config, error-handling, libuv] | `AppConfig::save` **不抛异常**，返回 `bool` 表示成功与否（写失败、目录不可写、序列化失败都走 `false`）。
@@ -19,7 +20,10 @@ _Auto-generated. Last updated 2026-11-10T00:08:30.608Z._
 - [event-loop-libuv-handle-ownership](pages/event-loop-libuv-handle-ownership.md) — category: decision | tags: [libuv, event-loop, memory-lifetime] | EventLoop 持有的 libuv 句柄（stdin/PTY 的 uv_poll/uv_stream 等）在 `uv_close` 调用时**立即把所有权 release 给 libuv**：close 回调是唯一合法的 `delete` 点。
 - [fuzzy-pinyin-toggle](pages/fuzzy-pinyin-toggle.md) — category: decision | tags: [rime, config, settings, schema] | ## 模糊音组的落点（2026-09-16）
 - [i18n-resource-resolution](pages/i18n-resource-resolution.md) — category: decision | tags: [i18n, translation, install, packaging] | **结论**：翻译资源按固定顺序解析，第一个含 `zh-CN.json` 的目录胜出：
+- [input-language-switch](pages/input-language-switch.md) — category: decision | tags: [i18n, language, settings, rime] | ## 结论
+- [input-processor-lone-esc](pages/input-processor-lone-esc.md) — category: decision | tags: [input, escape, state-machine, app] | ## 不变量
 - [install-target-incomplete](pages/install-target-incomplete.md) — category: decision | tags: [cmake, install, packaging, ci] | `cmake --install` 交付的是**应用程序本身**，不是内部静态库。
+- [librime-pin-rime-ice-merge](pages/librime-pin-rime-ice-merge.md) — category: decision | status: archived | tags: [librime, upstream, dict, licensing, regression] | ## 结论：pin 从 `76e17aee` 升到 fork `69af6ae7`（2026-11-19 `feat(dict): 全量并入 rime-ice`），升级完成；kokuji 回归被用户明确忽略，测试已删
 - [librime-standalone-portability](pages/librime-standalone-portability.md) — category: decision | tags: [librime, portability, boost, glog, regex] | **结论（2026-10-09 更新）**：本页标题写的「两处真实缺陷」已过时 —— 现在是**四处**
 - [librime-stl-contribution-policy](pages/librime-stl-contribution-policy.md) — category: decision | tags: [librime, process, upstream] | **结论（2026-10-09 用户策略）**：`adam-ikari/librime-stl` 是 term-ime 的引擎依赖 fork，但 **term-ime 侧不再主动维护它**。
 - [opencc-chain-for-simplified](pages/opencc-chain-for-simplified.md) — category: decision | tags: [rime, opencc, i18n, schema] | **opencc 变体字表 `variants_ext.txt` 的位置变了两次，现在在 librime fork 里。
@@ -33,10 +37,11 @@ _Auto-generated. Last updated 2026-11-10T00:08:30.608Z._
 - [review-fix-wide-char](pages/review-fix-wide-char.md) — category: decision | tags: [parser, renderer, review, wide-char] | 评审修复轮(4 commits):宽字符占右半格+参数化光标 CSI 上限+中文组合态透传控制字节+Pty::write 总上限。
 - [rime-data-dir-discovery](pages/rime-data-dir-discovery.md) — category: decision | tags: [rime, packaging, install, release] | **结论（v1.1.4 起）**：`RimeIme::initialize()` 的 shared_data_dir 候选顺序，第一个"带标记"的目录胜出，与列表顺序无关；一个标记都没有时回落为第一个存在的目录（`select_shared_data_dir`，`src/ime/
 - [rime-punctuator-preset](pages/rime-punctuator-preset.md) — category: decision | tags: [rime, 标点, punctuator, schema] | **结论**：schema 想用标点映射，必须在自己的 `.schema.yaml` 里写 `punctuator: { import_preset: default }`。
+- [sanitizer-build](pages/sanitizer-build.md) — category: decision | tags: [ci, testing, asan, ubsan, cmake] | ## 结论
 - [settings-panel-row-budget](pages/settings-panel-row-budget.md) — category: decision | tags: [ui, settings, i18n, ftxui] | **结论**：设置面板的内容高度是 **19 行**（7 项 + 1 分组标题 + 1 描述行 + 标题/分隔/提示/关闭），FTXUI 超预算只裁不折，先被裁的是最底下的「关闭」，面板打不开设置。
-- [sgr-color-support](pages/sgr-color-support.md) — category: decision | tags: [terminal, parser, renderer, sgr] | <current best understanding — replace this with the real content>
+- [sgr-color-support](pages/sgr-color-support.md) — category: decision | tags: [terminal, parser, renderer, sgr] | ## 支持范围（2026-12-11）
 - [startup-readiness-window](pages/startup-readiness-window.md) — category: decision | tags: [rime, startup, pty, testing] | ## 已观测事实
-- [status-bar-owns-last-row](pages/status-bar-owns-last-row.md) — category: decision | tags: [terminal, layout, resize, renderer] | 状态栏（Status bar）固定渲染在终端**最后一行**，属于 UI 保留区，不属于 shell/PTY 的绘制区。
+- [status-bar-owns-last-row](pages/status-bar-owns-last-row.md) — category: decision | tags: [terminal, layout, resize, renderer] | 候选/状态栏默认渲染在终端**最后一行**（`candidate_bar_position: "bottom"`），也可配置到**第一行**（`"top"`）。
 - [termux-android-target](pages/termux-android-target.md) — category: decision | tags: [termux, android, build, cmake] | ## 结论：Termux 支持已彻底删除（2026-10-02）
 - [thuocl-supplement](pages/thuocl-supplement.md) — category: decision | tags: [dict, license, gate] | ## 结论：取 THUOCL 的 4 字以上子集，74938 条，作为 `luna_pinyin.dict.yaml` 的 import
 - [website-spread-redesign](pages/website-spread-redesign.md) — category: decision | tags: [website, 传播, 文案] | **决定**：官网落地页按“可传播”重做，范围 = 结构 + 文案 + 视觉全做；主战场是中文技术社区（V2EX/掘金/知乎/公众号）。
