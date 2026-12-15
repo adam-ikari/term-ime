@@ -197,6 +197,31 @@ def run_sgr_redraw_case():
         s.close()
 
 
+def run_chord_close_case():
+    """Ctrl+A S must toggle the panel, not move its focus.
+
+    The panel branch of on_keyboard_data() fed the chord to
+    settings_handle_key() byte by byte: Ctrl+A is a no-op there and 's' only
+    jumped to the next row, so the chord could not close the panel. The
+    observable is the panel itself: it has to disappear.
+    """
+    s = Session({"show_mode_indicator": True})
+    try:
+        ok, _ = s.wait_for(rb"\^A")
+        check("chord: ready", ok)
+        s.read(0.3)
+        s.send(b"\x01s")
+        ok, _ = s.wait_for("界面语言".encode(), seconds=10.0)
+        check("chord: panel open", ok)
+        s.read(0.5)
+        s.send(b"\x01s")
+        time.sleep(1.2)
+        out = s.read(1.0)
+        panel_gone = not re.search("界面语言|hint".encode(), out) and b"\x1b[?1049l" not in out
+        check("chord: same chord closes the panel", panel_gone)
+    finally:
+        s.close()
+
 def main():
     if not os.path.exists(BIN):
         print(f"Error: {BIN} not found")
@@ -239,6 +264,7 @@ def main():
 
     run_alt_screen_case()
     run_sgr_redraw_case()
+    run_chord_close_case()
 
     passed = sum(1 for _, ok in RESULTS if ok)
     print("\n===== %d/%d PASS =====" % (passed, len(RESULTS)))

@@ -5,7 +5,7 @@ category: decision
 status: active
 tags: [i18n, language, settings, rime]
 created: "2026-12-15T22:43:57"
-updated: "2026-12-15T22:44:33"
+updated: "2026-12-15T23:35:29"
 ---
 
 <!-- compiled_truth -->
@@ -42,4 +42,10 @@ updated: "2026-12-15T22:44:33"
   kind: decision
   summary: Rewrote compiled_truth to the new best understanding
   source: "2026-12-11 未完成功能轮（Quadra 指派）"
+  affects: [input-language-switch]
+
+- time: 2026-12-15T23:35:29
+  kind: evidence
+  summary: "Ctrl+A S 在设置面板打开时不生效：面板分支把和弦逐字节喂给 settings_handle_key，Ctrl+A 无效、's' 只是下移焦点。修复：App::handle_app_chord 统一分发和弦，面板分支也走它；e2e tests/test_display_config.py 的 chord 用例对未修复二进制实测 FAIL、修复后 PASS"
+  source: "2026-12-15 积压清理（Quadra 指派）"
   affects: [input-language-switch]

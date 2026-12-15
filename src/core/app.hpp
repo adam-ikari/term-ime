@@ -64,6 +64,10 @@ class App {
     void toggle_settings();
 
    private:
+    // Outcome of a Ctrl+A chord (Ctrl+A S settings, Ctrl+A Ctrl+C quit).
+    enum class ChordResult { Ignored, Handled, Quit };
+    ChordResult handle_app_chord(char second_key);
+
     Renderer renderer_;
     Pty pty_;
     std::unique_ptr<Screen> screen_;

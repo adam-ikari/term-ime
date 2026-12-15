@@ -632,6 +632,15 @@ void App::on_keyboard_data(const char* data, size_t len) {
                     // Arrow key: ESC [ A/B/C/D or ESC O A/B/C/D
                     char arrow = static_cast<char>(input_result.data[2]);
                     ui::settings_handle_key(settings_state_, arrow);
+                } else if (input_result.data.size() == 2 && input_result.data[0] == 1) {
+                    // Ctrl+A chord while the panel is open: the panel branch
+                    // used to feed it to settings_handle_key byte by byte,
+                    // where Ctrl+A is a no-op and the letter ('s') just moved
+                    // the focus -- the chord could not close the panel. The
+                    // chord belongs to App, so it is dispatched here instead.
+                    handle_app_chord(static_cast<char>(input_result.data[1]));
+                    if (!settings_state_.visible)
+                        break;
                 } else {
                     // Forward other keys as individual bytes
                     for (uint8_t b : input_result.data) {
@@ -689,26 +698,9 @@ void App::on_keyboard_data(const char* data, size_t len) {
         // Check for Ctrl+A combinations first (even when composing)
         if (input_result.forward && !input_result.data.empty()) {
             if (input_result.data.size() == 2 && input_result.data[0] == 1) {
-                // Ctrl+A + key combinations
-                char second_key = static_cast<char>(input_result.data[1]);
-                if (second_key == 's') {
-                    spdlog::info("Ctrl+A + S detected, toggling settings");
-                    // Cancel IME input first
-                    if (ime_->state() != ImeState::Inactive) {
-                        ime_->cancel();
-                    }
-                    toggle_settings();
-                    continue;
-                } else if (second_key == '\x03') {
-                    // Ctrl+A + Ctrl+C — quit term-ime
-                    spdlog::info("Ctrl+A + Ctrl+C detected, quitting");
-                    if (ime_->state() != ImeState::Inactive) {
-                        ime_->cancel();
-                    }
-                    flush_tx_batch();  // bytes typed before the quit chord still go out
-                    on_quit(0);
+                if (handle_app_chord(static_cast<char>(input_result.data[1])) == ChordResult::Quit)
                     return;
-                }
+                continue;
             }
         }
 
@@ -941,6 +933,27 @@ void App::switch_ui_language(const std::string& lang_code) {
 
 std::vector<std::pair<std::string, std::string>> App::available_ui_languages() {
     return {{"en", "English"}, {"zh-CN", "简体中文"}};
+}
+
+App::ChordResult App::handle_app_chord(char second_key) {
+    if (second_key == 's') {
+        spdlog::info("Ctrl+A + S detected, toggling settings");
+        if (ime_->state() != ImeState::Inactive) {
+            ime_->cancel();
+        }
+        toggle_settings();
+        return ChordResult::Handled;
+    }
+    if (second_key == '\x03') {
+        spdlog::info("Ctrl+A + Ctrl+C detected, quitting");
+        if (ime_->state() != ImeState::Inactive) {
+            ime_->cancel();
+        }
+        flush_tx_batch();  // bytes typed before the quit chord still go out
+        on_quit(0);
+        return ChordResult::Quit;
+    }
+    return ChordResult::Ignored;
 }
 
 void App::toggle_settings() {
