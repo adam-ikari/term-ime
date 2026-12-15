@@ -70,6 +70,19 @@ def poll_until(fd, buf, pattern, timeout=10.0):
             LAST_POLL["reason"] = f"read error {exc!r} (child exited?)"
             return False, buf
         if rx.search(clean_ansi(buf.decode('utf-8', errors='replace'))):
+            # A match can land on a HALF frame: the panel's border is drawn
+            # before its rows, so a read boundary in the middle gives a text
+            # that contains the label but not the row's closing text (observed:
+            # '界面语言' matched while '关闭' was still in flight, and the caller
+            # counted the panel as not open). Take one more ready chunk before
+            # reporting the match.
+            ready, _, _ = select.select([fd], [], [], 0.1)
+            if ready:
+                try:
+                    extra = os.read(fd, 4096)
+                except OSError:
+                    extra = b""
+                buf += extra
             LAST_POLL["reason"] = "match"
             return True, buf
     LAST_POLL["reason"] = f"timeout after {timeout}s"

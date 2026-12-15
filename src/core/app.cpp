@@ -648,6 +648,18 @@ void App::on_keyboard_data(const char* data, size_t len) {
         size_t i = 0;
         for (; i < len && settings_state_.visible; ++i) {
             uint8_t byte = static_cast<uint8_t>(data[i]);
+            // The previous byte was a lone ESC -- the panel's cancel key --
+            // and this byte is not a sequence continuation (ESC [ / ESC O):
+            // close the panel here and leave this byte to the main loop.
+            // Letting the state machine glue it onto the ESC ("\x1be") fed
+            // both to the panel and dropped the byte from the shell's line --
+            // the first character of a command vanished after ESC closed the
+            // panel.
+            if (input_processor_.lone_escape() && byte != '[' && byte != 'O') {
+                ui::settings_handle_key(settings_state_, 0x1b);
+                input_processor_.reset();
+                break;
+            }
             auto input_result = input_processor_.process(byte);
 
             if (input_result.forward && !input_result.data.empty()) {
