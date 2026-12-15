@@ -89,3 +89,18 @@ TEST(TxByteQueueTest, ClearDiscardsQueue) {
     EXPECT_TRUE(q.empty());
     EXPECT_EQ(q.take().size(), 0u);
 }
+
+TEST(TxByteQueueTest, OverflowKeepsTheOldestPrefixWasSent) {
+    // The delivered stream is "sent prefix + what the queue kept": the queue
+    // must preserve the OLDEST unsent bytes, because a reader that already got
+    // byte N cannot be given byte N+K next without a hole. The kernel refused
+    // everything (from = 0) on a 1 MiB paste: the first kMaxBytes bytes go out.
+    const auto data = stream(1024 * 1024);
+    TxByteQueue q;
+    const size_t dropped = q.buffer_tail(data.data(), data.size(), 0);
+
+    EXPECT_EQ(dropped, data.size() - TxByteQueue::kMaxBytes);
+    const std::vector<uint8_t> got = q.take();
+    ASSERT_EQ(got.size(), TxByteQueue::kMaxBytes);
+    EXPECT_TRUE(std::equal(got.begin(), got.end(), data.begin()));
+}
