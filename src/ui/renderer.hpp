@@ -14,11 +14,27 @@ class Renderer {
     Renderer(const Renderer&) = delete;
     Renderer& operator=(const Renderer&) = delete;
 
-    void init();
+    // bar_on_top: reserve row 1 for the bar (shell area rows 2..N) instead of
+    // the last row (shell area rows 1..N-1).
+    void init(bool bar_on_top = false);
     void restore();
 
-    // Re-issue the scroll region (excludes the status-bar row). Call on resize.
+    // Re-issue the scroll region (excludes the bar row). Call on resize.
     void update_scroll_region();
+
+    // Move the bar between the last row and the first at runtime. The caller
+    // repaints the shell afterwards (redraw_shell) and the bar (render).
+    void set_bar_position(bool top);
+    bool bar_on_top() const { return bar_on_top_; }
+
+    // A child alternate-screen exit was filtered out of the forwarded stream.
+    // The Parser has restored the primary screen by the time App checks this,
+    // so App repaints it once and the flag clears.
+    bool take_shell_restored() {
+        const bool restored = shell_restored_;
+        shell_restored_ = false;
+        return restored;
+    }
 
     void render(const Screen& screen);
     void forward_output(const char* data, size_t len);
@@ -33,12 +49,11 @@ class Renderer {
     // — it alone knows whether a ',' / '.' would move the candidates at all.
     void render_candidates(const std::vector<Candidate>& candidates, size_t selected, const std::string& buffer,
                            const std::string& mode = "EN", int max_items = 9, bool page_prev = false,
-                           bool page_next = false);
+                           bool page_next = false, bool show_mode_indicator = true);
 
     // Render settings panel
     void render_settings(ui::SettingsState& state);
 
-    int read_key();
     int get_tty_fd() const;
     bool is_initialized() const { return initialized_; }
 
@@ -46,6 +61,17 @@ class Renderer {
     int tty_fd_ = -1;
     bool initialized_ = false;
     struct termios* saved_termios_ = nullptr;
+    // Layout: which row the bar owns and whether origin mode (DECOM) is on.
+    // With the bar on top the shell occupies rows 2..N and origin mode makes
+    // the child's 1-based addressing map onto that region.
+    bool bar_on_top_ = false;
+    bool origin_mode_ = false;
+    // Stream state carried across forward_output() chunks: an unterminated
+    // OSC/DCS-style string, and whether its ESC was the last byte seen.
+    bool in_string_ = false;
+    bool string_bel_terminates_ = false;
+    bool string_esc_ = false;
+    bool shell_restored_ = false;
 
     // Signature of the last-rendered status bar (mode). When the IME is
     // inactive this stays stable, so the repeated render_candidates_bar() calls
@@ -72,4 +98,8 @@ class Renderer {
     std::string pending_csi_;
 
     void render_element(const ui::Element& element);
+    // DECSTBM for the current bar position, plus origin mode when on top.
+    void apply_layout(int term_rows);
+    // Track and change DECOM; emits only on a real change.
+    void set_origin_mode(bool on);
 };
