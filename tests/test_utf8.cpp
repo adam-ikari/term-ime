@@ -936,8 +936,9 @@ TEST_F(Utf8Test, CprIsRegionRelativeInOriginMode) {
 TEST_F(Utf8Test, CprClampsToScrollRegionInOriginMode) {
     Screen screen(6, 10);
     Parser parser(screen);
-    feed(parser, "\x1b[2;5r");
+    // Origin mode first: it resets the region, so the region is set after it.
     feed(parser, "\x1b[?6h");
+    feed(parser, "\x1b[2;5r");
     feed(parser, "\x1b[99;1H\x1b[6n");  // beyond the region
     // Clamped to the region's bottom margin (absolute row 4 = region row 4).
     EXPECT_EQ(parser.take_reply(), "\x1b[4;1R");
@@ -951,4 +952,18 @@ TEST_F(Utf8Test, OriginModeIsNotSetByTheOuterLayout) {
     EXPECT_FALSE(parser.origin_mode());
     feed(parser, "\x1b[?6h");
     EXPECT_TRUE(parser.origin_mode());
+}
+
+// ---- Origin mode resets a running scroll region ----
+
+TEST_F(Utf8Test, OriginModeResetsRegionToWholeScreen) {
+    Screen screen(6, 10);
+    Parser parser(screen);
+    feed(parser, "\x1b[2;5r");  // region rows 1..4
+    feed(parser, "\x1b[?6h");   // DECOM: the region is reset to the full screen
+    EXPECT_EQ(screen.scroll_top(), 0);
+    EXPECT_EQ(screen.scroll_bottom(), 5);
+    // CUP now addresses the whole screen, so row 5 is reachable.
+    feed(parser, "\x1b[5;1H");
+    EXPECT_EQ(screen.cursor_row(), 4);
 }

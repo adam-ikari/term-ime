@@ -398,7 +398,9 @@ void Parser::handle_private_mode(bool set) {
             break;
         case 6:  // origin mode (DECOM)
             origin_mode_ = set;
-            // DECOM homes the cursor into the margin it selects.
+            // DECOM also resets the scroll region to the whole screen, and
+            // homes the cursor into the margin it selects.
+            screen_.set_scroll_region(0, screen_.rows() - 1);
             wrap_pending_ = false;
             screen_.move_cursor(0, 0);
             break;

@@ -5,7 +5,7 @@ category: concept
 status: active
 tags: [parser, utf8, csi, osc]
 created: "2026-09-14T15:18:22"
-updated: "2026-12-15T23:59:56"
+updated: "2026-12-16T01:06:58"
 ---
 
 <!-- compiled_truth -->
@@ -86,4 +86,10 @@ C++ 的十六进制转义是贪婪的：`"\x1b7"` 是 U+01B7 而不是 ESC + '7'
   kind: decision
   summary: "Parser 补齐滚动区语义：Screen 持有 0-based 滚动区（-1=整屏），line feed/自动换行以底边为界（next_row），CSI r（DECSTBM，参数缺省=整屏、光标归位）、CSI L/M（区域内插删行）已接线；resize 后钳制区域边界。证据 tests/test_utf8.cpp 的 5 个用例"
   source: "2026-12-15 积压清理（Quadra 指派）"
+  affects: [parser-stream-state-contract]
+
+- time: 2026-12-16T01:06:58
+  kind: decision
+  summary: "origin mode（?6h/l）同时把滚动区重置为整屏（DECSTBM 的 xterm 语义），光标归位。测试 OriginModeResetsRegionToWholeScreen 固定；CprClampsToScrollRegionInOriginMode 改为先开 origin mode 再设区域"
+  source: "2026-12-16 积压清理（Quadra 指派）"
   affects: [parser-stream-state-contract]
