@@ -899,3 +899,56 @@ TEST_F(Utf8Test, ShrinkingClampsScrollRegion) {
     EXPECT_LE(screen.scroll_bottom(), 1);
     EXPECT_EQ(screen.scroll_top(), 0);
 }
+
+// ---- DSR/CPR replies from the shadow model ----
+
+TEST_F(Utf8Test, CursorPositionReportIsOneBased) {
+    Screen screen(4, 10);
+    Parser parser(screen);
+    feed(parser, "\x1b[3;5H\x1b[6n");
+    EXPECT_EQ(parser.take_reply(), "\x1b[3;5R");
+    EXPECT_EQ(parser.take_reply(), "");  // consumed once
+}
+
+TEST_F(Utf8Test, StatusReportAnswersFive) {
+    Screen screen(2, 10);
+    Parser parser(screen);
+    feed(parser, "\x1b[5n");
+    EXPECT_EQ(parser.take_reply(), "\x1b[0n");
+}
+
+TEST_F(Utf8Test, CprIsRegionRelativeInOriginMode) {
+    Screen screen(6, 10);
+    Parser parser(screen);
+    feed(parser, "\x1b[2;5r");   // region rows 1..4 (0-based)
+    feed(parser, "\x1b[?6h");    // origin mode on: CUP 1;1 -> region top
+    feed(parser, "\x1b[2;3H\x1b[6n");
+    // Origin mode is region-relative by definition: CUP 2 is the second row
+    // of the region, i.e. absolute row 2, reported back as 2;3.
+    EXPECT_EQ(parser.take_reply(), "\x1b[2;3R");
+    // Turning origin mode off homes the cursor, as on a real terminal, so the
+    // next report is 1;1 rather than the old position.
+    feed(parser, "\x1b[?6l");
+    feed(parser, "\x1b[6n");
+    EXPECT_EQ(parser.take_reply(), "\x1b[1;1R");
+}
+
+TEST_F(Utf8Test, CprClampsToScrollRegionInOriginMode) {
+    Screen screen(6, 10);
+    Parser parser(screen);
+    feed(parser, "\x1b[2;5r");
+    feed(parser, "\x1b[?6h");
+    feed(parser, "\x1b[99;1H\x1b[6n");  // beyond the region
+    // Clamped to the region's bottom margin (absolute row 4 = region row 4).
+    EXPECT_EQ(parser.take_reply(), "\x1b[4;1R");
+}
+
+TEST_F(Utf8Test, OriginModeIsNotSetByTheOuterLayout) {
+    // term-ime sets DECOM on the outer terminal for a top bar; the shadow
+    // model only follows the child's own stream.
+    Screen screen(3, 10);
+    Parser parser(screen);
+    EXPECT_FALSE(parser.origin_mode());
+    feed(parser, "\x1b[?6h");
+    EXPECT_TRUE(parser.origin_mode());
+}

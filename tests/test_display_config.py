@@ -222,6 +222,39 @@ def run_chord_close_case():
     finally:
         s.close()
 
+def run_query_case():
+    """CPR is answered from the shadow model; OSC colour queries pass through.
+
+    The child's coordinate space is the shadow Screen (scroll region, origin
+    mode), not the outer terminal's, so CSI 6n must be answered by term-ime.
+    OSC 10/11 (foreground/background colour) is a display capability of the
+    real terminal and must still reach it unchanged.
+
+    Scripted the way a program really does it: the child emits CUP + 6n and
+    reads the reply on its own stdin (raw mode, fixed byte count). A bare pty
+    echoes what we type, so only the od lines of the reply are asserted.
+    """
+    s = Session({})
+    try:
+        ok, _ = s.wait_for(rb"\^A")
+        check("query: ready", ok)
+        s.read(0.3)
+        s.send(b"stty -icanon -echo; printf '\\033[3;5H\\033[6n'; od -An -c -N 6; stty icanon echo\r")
+        time.sleep(1.5)
+        out = clean(s.read(1.0))
+        check("cpr: shadow coordinates answered", "033   [   3   ;   5   R" in out, out[-60:].replace("\n", " "))
+        # OSC 11 query: the outer terminal (a bare pty here) never answers, so
+        # the observable is that the bytes were forwarded unchanged. clean()
+        # turns BEL and ESC into ^G / ^[, hence the textual form.
+        s.read(0.3)
+        s.send(b"\x1b]11;?\x07OSC_MARK")
+        time.sleep(0.5)
+        out = clean(s.read(0.6))
+        check("osc11: colour query forwarded to the real terminal",
+              "^[]11;?^GOSC_MARK" in out, out[-40:].replace("\n", " "))
+    finally:
+        s.close()
+
 def main():
     if not os.path.exists(BIN):
         print(f"Error: {BIN} not found")
@@ -265,6 +298,7 @@ def main():
     run_alt_screen_case()
     run_sgr_redraw_case()
     run_chord_close_case()
+    run_query_case()
 
     passed = sum(1 for _, ok in RESULTS if ok)
     print("\n===== %d/%d PASS =====" % (passed, len(RESULTS)))

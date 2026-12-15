@@ -10,6 +10,15 @@ class Parser {
 
     void feed(const uint8_t* data, size_t len);
 
+    // Terminal replies the parser produced (CPR/DSR). The caller owns the
+    // transport: App writes them to the child's pty, a test reads them back.
+    std::string take_reply();
+    // Origin mode (DECOM) arrives from the child stream (?6h/l). term-ime also
+    // sets it on the OUTER terminal for a top bar; that is Renderer state and
+    // is not echoed into this shadow model (the child's stream is the only
+    // input here). In origin mode CUP is region-relative and clamped to it.
+    bool origin_mode() const { return origin_mode_; }
+
    private:
     Screen& screen_;
     // Normal -> Escape -> CSI/OSCEsc; OSC covers every ESC-terminated string
@@ -29,6 +38,8 @@ class Parser {
     // Cursor position captured by CSI 's' and restored by CSI 'u'.
     int saved_row_ = 0;
     int saved_col_ = 0;
+    bool origin_mode_ = false;
+    std::string reply_;
     // Cursor parked on the right margin by deferred auto-wrap: the wrap itself
     // happens when the next printable glyph arrives.
     bool wrap_pending_ = false;

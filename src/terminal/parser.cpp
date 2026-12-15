@@ -255,6 +255,7 @@ void Parser::handle_csi(char c) {
     switch (c) {
     case 'H':  // Cursor position
     case 'f': {
+        // Handled below; origin mode shifts these by the scroll region top.
         int row = 1, col = 1;
         size_t pos = csi_params_.find(';');
         if (pos != std::string::npos) {
@@ -272,7 +273,14 @@ void Parser::handle_csi(char c) {
             }
         }
         wrap_pending_ = false;  // explicit positioning cancels deferred wrap
-        screen_.move_cursor(row - 1, col - 1);
+        // Origin mode: rows are relative to the scroll region and clamped to it.
+        if (origin_mode_) {
+            const int top = screen_.scroll_top();
+            screen_.move_cursor(top + std::max(0, row - 1), col - 1);
+            screen_.move_cursor(std::min(screen_.cursor_row(), screen_.scroll_bottom()), screen_.cursor_col());
+        } else {
+            screen_.move_cursor(row - 1, col - 1);
+        }
         break;
     }
     case 'A':  // Cursor up (CUU): n rows, clamped at the top margin
@@ -335,6 +343,21 @@ void Parser::handle_csi(char c) {
         wrap_pending_ = false;
         break;
     }
+    case 'n': {  // DSR: device status report
+        // Only the status/cursor forms are answered from the shadow model.
+        // DA1/DA2 ('c') are identity queries -- the real terminal answers them.
+        const int mode = parse_param(csi_params_, 0);
+        if (mode == 5) {
+            reply_ += "\x1b[0n";  // terminal ready
+        } else if (mode == 6) {
+            // 1-based, as every terminal reports it. In origin mode the cursor
+            // is region-relative, so the top margin is added back.
+            const int row = screen_.cursor_row() - (origin_mode_ ? screen_.scroll_top() : 0) + 1;
+            const int col = screen_.cursor_col() + 1;
+            reply_ += "\x1b[" + std::to_string(row) + ";" + std::to_string(col) + "R";
+        }
+        break;
+    }
     case 'L':  // Insert lines (IL)
         screen_.insert_lines(parse_param(csi_params_, 1));
         break;
@@ -345,6 +368,12 @@ void Parser::handle_csi(char c) {
         apply_sgr();
         break;
     }
+}
+
+std::string Parser::take_reply() {
+    std::string out;
+    out.swap(reply_);
+    return out;
 }
 
 void Parser::handle_private_mode(bool set) {
@@ -366,6 +395,12 @@ void Parser::handle_private_mode(bool set) {
             } else {
                 screen_.pop_alternate();
             }
+            break;
+        case 6:  // origin mode (DECOM)
+            origin_mode_ = set;
+            // DECOM homes the cursor into the margin it selects.
+            wrap_pending_ = false;
+            screen_.move_cursor(0, 0);
             break;
         case 1048:  // cursor save/restore only (shares DECSC's slot)
             if (set) {

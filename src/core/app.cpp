@@ -214,6 +214,19 @@ void App::on_pty_data(const char* data, size_t len) {
         parser_->feed(reinterpret_cast<const uint8_t*>(data), len);
     }
 
+    // DSR/CPR replies come from the shadow model, not the outer terminal: the
+    // child's coordinates are the ones it sees, and term-ime owns the outer
+    // screen (scroll region, origin mode for a top bar) on its behalf.
+    if (parser_) {
+        std::string reply = parser_->take_reply();
+        if (!reply.empty()) {
+            // Not inside a keyboard batch, so nothing else would flush this:
+            // the reply has to leave now or the child waits forever.
+            queue_for_shell(std::vector<uint8_t>(reply.begin(), reply.end()));
+            flush_tx_batch();
+        }
+    }
+
     // The child's alternate-screen exit was filtered from the stream; the
     // Parser has just restored the primary screen, so repaint it (the outer
     // terminal still shows the child's last alt-screen frame).
