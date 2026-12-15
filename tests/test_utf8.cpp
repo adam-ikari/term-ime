@@ -836,3 +836,66 @@ TEST_F(Utf8Test, NarrowingAcrossWidePairBlanksTheOrphan) {
     EXPECT_EQ(screen.get(0, 0).wide, false);
     EXPECT_EQ(screen.get(0, 0).ch, U' ');
 }
+
+// ---- Scroll region (DECSTBM) ----
+
+TEST_F(Utf8Test, ScrollRegionKeepsRowsOutsideIt) {
+    Screen screen(4, 6);
+    Parser parser(screen);
+    // Rows 0 and 3 hold markers; the region is rows 1..2.
+    feed(parser, "\x1b[1;1HTOP");
+    feed(parser, "\x1b[4;1HBOT");
+    feed(parser, "\x1b[2;3r");  // region = rows 2..3 (1-based)
+    EXPECT_EQ(screen.scroll_top(), 1);
+    EXPECT_EQ(screen.scroll_bottom(), 2);
+    feed(parser, "\x1b[3;1H\x1b[3;1Hx\n\ny\n\nz");  // overfill the region
+    EXPECT_EQ(row_text(screen, 0).substr(0, 3), "TOP");
+    EXPECT_EQ(row_text(screen, 3).substr(0, 3), "BOT");
+}
+
+TEST_F(Utf8Test, LineFeedAtBottomMarginStaysInsideRegion) {
+    Screen screen(4, 6);
+    Parser parser(screen);
+    feed(parser, "\x1b[2;3r");  // region rows 1..2
+    feed(parser, "\x1b[3;1H");  // cursor on the region's bottom row
+    feed(parser, "\n");
+    EXPECT_EQ(screen.cursor_row(), 2);
+}
+
+TEST_F(Utf8Test, InsertAndDeleteLinesStayInsideRegion) {
+    Screen screen(4, 6);
+    Parser parser(screen);
+    feed(parser, "\x1b[1;1HAAAA");
+    feed(parser, "\x1b[2;1HBBBB");
+    feed(parser, "\x1b[3;1HCCCC");
+    feed(parser, "\x1b[4;1HDDDD");
+    feed(parser, "\x1b[2;3r");   // region rows 1..2
+    feed(parser, "\x1b[2;1H");   // inside the region
+    feed(parser, "\x1b[L");      // insert one line at row 1
+    EXPECT_EQ(row_text(screen, 1).substr(0, 4), "    ");
+    EXPECT_EQ(row_text(screen, 2).substr(0, 4), "BBBB");
+    EXPECT_EQ(row_text(screen, 3).substr(0, 4), "DDDD");
+    feed(parser, "\x1b[M");      // delete it again
+    EXPECT_EQ(row_text(screen, 1).substr(0, 4), "BBBB");
+    // CCCCC sat on row 2, the region's bottom margin, so it had already been
+    // scrolled out by the insert -- a blank is what a real terminal leaves too.
+    EXPECT_EQ(row_text(screen, 2).substr(0, 4), "    ");
+}
+
+TEST_F(Utf8Test, ResetScrollRegionRestoresFullScreen) {
+    Screen screen(4, 6);
+    Parser parser(screen);
+    feed(parser, "\x1b[2;3r");
+    feed(parser, "\x1b[r");  // no parameters: full screen again
+    EXPECT_EQ(screen.scroll_top(), 0);
+    EXPECT_EQ(screen.scroll_bottom(), 3);
+}
+
+TEST_F(Utf8Test, ShrinkingClampsScrollRegion) {
+    Screen screen(4, 6);
+    Parser parser(screen);
+    feed(parser, "\x1b[2;4r");  // region rows 1..3
+    screen.resize(2, 6);
+    EXPECT_LE(screen.scroll_bottom(), 1);
+    EXPECT_EQ(screen.scroll_top(), 0);
+}

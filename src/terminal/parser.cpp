@@ -84,9 +84,11 @@ void Parser::feed(const uint8_t* data, size_t len) {
 }
 
 int Parser::next_row(int row) {
-    if (row + 1 >= screen_.rows()) {
+    // The bottom margin, not the screen size, ends the scrolling area: with
+    // `ESC[1;20r` a line feed at row 19 scrolls the region and stays there.
+    if (row + 1 > screen_.bottom_margin()) {
         screen_.scroll_up();
-        return screen_.rows() - 1;
+        return screen_.bottom_margin();
     }
     return row + 1;
 }
@@ -317,6 +319,27 @@ void Parser::handle_csi(char c) {
     }
     case 'K':  // Erase line
         screen_.erase_line(parse_param(csi_params_, 0), pen_);
+        break;
+    case 'r': {  // Set scrolling region (DECSTBM): top;bottom, 1-based
+        // A region of less than two rows is ignored and the old one stays.
+        // parse_param() rejects a multi-field string, so split first.
+        const size_t sep = csi_params_.find(';');
+        const std::string top_field = csi_params_.substr(0, sep);
+        const std::string bottom_field = sep == std::string::npos ? "" : csi_params_.substr(sep + 1);
+        const int top = parse_param(top_field, 1) - 1;
+        const int bottom = parse_param(bottom_field, screen_.rows()) - 1;
+        // DECSTBM homes the cursor; a full-screen reset (both parameters
+        // missing) is how a child reclaims the whole area.
+        screen_.set_scroll_region(top, bottom);
+        screen_.move_cursor(0, 0);
+        wrap_pending_ = false;
+        break;
+    }
+    case 'L':  // Insert lines (IL)
+        screen_.insert_lines(parse_param(csi_params_, 1));
+        break;
+    case 'M':  // Delete lines (DL)
+        screen_.delete_lines(parse_param(csi_params_, 1));
         break;
     case 'm':  // SGR
         apply_sgr();

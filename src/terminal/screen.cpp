@@ -142,9 +142,58 @@ int Screen::cursor_col() const {
 }
 
 void Screen::scroll_up(int n) {
+    // Scrolling happens inside the scroll region: lines leave at the top
+    // margin and blanks enter at the bottom margin, which is how a child's
+    // `ESC[1;20r` (vim leaving a status line below) keeps its rows intact.
+    // No region set: the whole screen scrolls, which is the common case.
+    const int top = scroll_top_ < 0 ? 0 : scroll_top_;
+    const int bottom = scroll_bottom_ < 0 ? rows_ - 1 : scroll_bottom_;
     for (int i = 0; i < n; ++i) {
-        grid_.erase(grid_.begin());
-        grid_.emplace_back(cols_);
+        grid_.erase(grid_.begin() + top);
+        grid_.insert(grid_.begin() + bottom, std::vector<Cell>(cols_));
+    }
+}
+
+void Screen::set_scroll_region(int top, int bottom) {
+    if (top < 0)
+        top = 0;
+    if (bottom >= rows_)
+        bottom = rows_ - 1;
+    if (top >= bottom) {
+        // Invalid (or degenerate) region: a real terminal ignores it and keeps
+        // the old margins rather than inverting them.
+        return;
+    }
+    scroll_top_ = top;
+    scroll_bottom_ = bottom;
+    move_cursor(cursor_row_, cursor_col_);  // cursor homes into the region
+}
+
+void Screen::insert_lines(int n) {
+    if (n < 1)
+        n = 1;
+    const int row = cursor_row_;
+    const int top = scroll_top_ < 0 ? 0 : scroll_top_;
+    const int bottom = scroll_bottom_ < 0 ? rows_ - 1 : scroll_bottom_;
+    if (row < top || row > bottom)
+        return;
+    for (int i = 0; i < n; ++i) {
+        grid_.erase(grid_.begin() + bottom);
+        grid_.insert(grid_.begin() + row, std::vector<Cell>(cols_));
+    }
+}
+
+void Screen::delete_lines(int n) {
+    if (n < 1)
+        n = 1;
+    const int row = cursor_row_;
+    const int top = scroll_top_ < 0 ? 0 : scroll_top_;
+    const int bottom = scroll_bottom_ < 0 ? rows_ - 1 : scroll_bottom_;
+    if (row < top || row > bottom)
+        return;
+    for (int i = 0; i < n; ++i) {
+        grid_.erase(grid_.begin() + row);
+        grid_.insert(grid_.begin() + bottom, std::vector<Cell>(cols_));
     }
 }
 
@@ -330,5 +379,11 @@ void Screen::resize(int rows, int cols) {
     grid_ = std::move(next);
     rows_ = rows;
     cols_ = cols;
+    // The region is a view over this geometry: a shrink can cut its bottom
+    // margin off, so clamp both ends rather than keeping a stale index.
+    if (scroll_bottom_ >= 0) {
+        scroll_bottom_ = std::min(scroll_bottom_, rows_ - 1);
+        scroll_top_ = std::max(0, std::min(scroll_top_, scroll_bottom_ - 1));
+    }
     move_cursor(cursor_row_, cursor_col_);  // clamp into the new bounds
 }
