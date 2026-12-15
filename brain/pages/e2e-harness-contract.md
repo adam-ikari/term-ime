@@ -5,7 +5,7 @@ category: concept
 status: active
 tags: [testing, pty, harness]
 created: "2026-09-15T03:17:45"
-updated: "2026-12-16T06:07:16"
+updated: "2026-12-16T06:47:37"
 ---
 
 <!-- compiled_truth -->
@@ -444,4 +444,10 @@ EIO（不是空 EOF），即 term-ime 死在打开设置面板的过程中。旧
   kind: evidence
   summary: "fuzz 驱动补上存活探针与关停检查: sleep-600 stand-in 现在报 hung; 正常二进制 4 探针+6 随机轮干净"
   source: 2026-12-16
+  affects: [e2e-harness-contract]
+
+- time: 2026-12-16T06:47:37
+  kind: evidence
+  summary: "fuzz 驱动新增 3 个带期望输出的断言探针(Enter 提交/[7 不丢/转义不拆散); 用修复前父提交重建二进制做变异验证, 每个探针都被对应缺陷打红"
+  source: 2026-12-16 d1463e8
   affects: [e2e-harness-contract]
