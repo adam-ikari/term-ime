@@ -539,9 +539,12 @@ void RimeIme::ensure_fuzzy_schema() {
             block += line + "\n";
         }
     }
-    flush_block();
+    // A block without its END line is kept verbatim, as intended above:
+    // flush_block() is the only thing that appends, and it drops the block
+    // unless keep_block is set (appending after it ran would add nothing).
     if (in_block)
-        body += block;  // unterminated block: keep it verbatim
+        keep_block = true;
+    flush_block();
 
     // Point the generated schema at its own id/prism.
     const std::string old_id = "luna_pinyin_simp_fuzzy";

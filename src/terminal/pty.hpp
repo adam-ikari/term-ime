@@ -3,7 +3,6 @@
 #include <cstdint>
 #include <string>
 #include <vector>
-#include <optional>
 
 // Outbound byte queue for the pty master. Two rules define it:
 //   - It is ordered: queued bytes are older than anything appended later, and
@@ -52,7 +51,6 @@ class Pty {
     Pty& operator=(const Pty&) = delete;
 
     bool spawn(const std::string& shell = "/bin/bash");
-    std::optional<std::vector<uint8_t>> read();
     // Hand `data` to the slave. Bytes a previous call could not send (short
     // write or EAGAIN) are queued and go out first, so a stalled slave delays
     // the stream instead of cutting it mid-sequence. Returns false while bytes

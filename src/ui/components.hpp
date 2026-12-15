@@ -34,34 +34,13 @@ struct CandidateItemProps {
 
 Element CandidateItem(const CandidateItemProps& props);
 
-// Props for CandidateBar
-struct CandidateBarProps {
-    std::vector<Candidate> candidates;
-    size_t selected = 0;
-    std::string buffer;
-    std::string mode;
-};
-
-Element CandidateBar(const CandidateBarProps& props);
-
 // Props for EmptyBar (shown when no candidates)
 struct EmptyBarProps {
     std::string mode;
+    bool show_mode_indicator = true;
 };
 
 Element EmptyBar(const EmptyBarProps& props);
-
-// ============================================================================
-// Status Bar Components
-// ============================================================================
-
-// Props for StatusBar
-struct StatusBarProps {
-    std::string mode;
-    std::string lang_name;
-};
-
-Element StatusBar(const StatusBarProps& props);
 
 // ============================================================================
 // Hints Components
@@ -94,6 +73,9 @@ struct MainBarProps {
     // The bar only draws what it is told; it does not work the paging out again.
     bool page_prev = false;
     bool page_next = false;
+    // false hides the [拼]/[EN] indicator and gives its columns back to the
+    // candidates (AppConfig::show_mode_indicator).
+    bool show_mode_indicator = true;
 };
 
 Element MainBar(const MainBarProps& props);
@@ -130,7 +112,10 @@ struct CandidateBarFit {
     int text_cols = 0;  // per-candidate text budget in columns; 0 = keep full text
 };
 
+// show_mode_indicator: whether the " [mode] " segment occupies columns. It
+// must match what MainBar draws, or the fit and the rendered line disagree.
 CandidateBarFit FitCandidateBar(int term_width, const std::string& mode, const std::string& buffer,
-                                const std::vector<Candidate>& candidates, int max_items);
+                                const std::vector<Candidate>& candidates, int max_items,
+                                bool show_mode_indicator = true);
 
 }  // namespace ui

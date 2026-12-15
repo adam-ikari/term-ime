@@ -5,7 +5,7 @@ category: decision
 status: active
 tags: [ui, candidates, rime, config]
 created: "2026-09-15T04:17:45"
-updated: "2026-10-12T05:02:19"
+updated: "2026-12-11T11:59:55"
 ---
 
 <!-- compiled_truth -->
@@ -109,3 +109,9 @@ updated: "2026-10-12T05:02:19"
   summary: "约束 5 随槽位常驻改写（预留恒为 ui::page_hint_width()=2，与 flags 无关），并新增约束 6：槽位常驻 + 拼音区分隔符锚定首候选，合起来保证同一组合下 '1.' 的列位置在所有窗口相同（实测 46 列偏移恒为 15）——这是『显示集合 = 可选集合』在列位置上的对应物。证据补 2026-10-12：ctest 136、run-e2e 11 套 130 项全绿。"
   source: "2026-10-12 槽位常驻 + 拼音区锚定"
   affects: [candidate-bar-contract, pinyin-preedit-delimiters]
+
+- time: 2026-12-11T11:59:55
+  kind: evidence
+  summary: "show_mode_indicator=false 时 [mode] 段不画也不占列：App 与 MainBar 把同一标志传给 FitCandidateBar（默认参数保持旧调用），去重签名含该标志。e2e tests/test_display_config.py：默认画 [EN]；关掉后 [EN] 消失而 hint 仍在；该用例对回退接线的二进制实测失败。"
+  source: "2026-12-11 显示配置接线"
+  affects: [candidate-bar-contract]

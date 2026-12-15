@@ -174,11 +174,11 @@ int main() {
     const std::string quiet = render_hint(false, false);
 
     // Geometry: the arrows flank the CANDIDATE run, not the ends of the line.
-    // Not all three candidates fit once both slots' columns are taken (the third
-    // text is wider), so "the last candidate" is the count the bar itself fits —
-    // asking for "3." would assert on a column that was never drawn.
+    // All three candidates fit at 46 cols with both slots reserved; the item
+    // overhead used to be counted as 6 columns (a bracketed selected form that
+    // CandidateItem no longer draws), which hid the third one.
     const int fit_count = ui::FitCandidateBar(46 - ui::page_hint_width(), "拼", "ni hao", candidates, 9).count;
-    expect_eq("2 of 3 candidates fit at 46 cols with the slots reserved", std::to_string(fit_count), "2");
+    expect_eq("3 of 3 candidates fit at 46 cols with the slots reserved", std::to_string(fit_count), "3");
     const std::string last_marker = std::to_string(fit_count) + ".";
     const size_t before_item = row.find("‹");
     const size_t first_item = row.find("1.");

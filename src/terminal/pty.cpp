@@ -109,16 +109,6 @@ bool Pty::spawn(const std::string& shell) {
     return true;
 }
 
-std::optional<std::vector<uint8_t>> Pty::read() {
-    std::vector<uint8_t> buf(4096);
-    ssize_t n = ::read(master_fd_, buf.data(), buf.size());
-    if (n > 0) {
-        buf.resize(n);
-        return buf;
-    }
-    return std::nullopt;
-}
-
 bool Pty::write(const std::vector<uint8_t>& data) {
     // Queued bytes are older than `data`, so they go out first.
     if (tx_queue_.empty())
