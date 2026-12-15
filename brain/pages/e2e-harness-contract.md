@@ -5,7 +5,7 @@ category: concept
 status: active
 tags: [testing, pty, harness]
 created: "2026-09-15T03:17:45"
-updated: "2026-10-13T02:39:49"
+updated: "2026-12-16T06:07:16"
 ---
 
 <!-- compiled_truth -->
@@ -438,4 +438,10 @@ EIO（不是空 EOF），即 term-ime 死在打开设置面板的过程中。旧
   kind: decision
   summary: "代码引用里的 [[ -z ... ]] 改写为 [ -z ... ]：lint-links 把成对尖括号当 wiki-link，误报 broken link（行为等价，仅为让 lint 干净）"
   source: "2026-10-13 lint 误报修复"
+  affects: [e2e-harness-contract]
+
+- time: 2026-12-16T06:07:16
+  kind: evidence
+  summary: "fuzz 驱动补上存活探针与关停检查: sleep-600 stand-in 现在报 hung; 正常二进制 4 探针+6 随机轮干净"
+  source: 2026-12-16
   affects: [e2e-harness-contract]
