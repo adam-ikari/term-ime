@@ -203,6 +203,10 @@ void App::on_pty_data(const char* data, size_t len) {
         if (parser_) {
             parser_->feed(reinterpret_cast<const uint8_t*>(data), len);
         }
+        // The panel hides the shell's output from the screen, but a query the
+        // child is blocked on must still get its answer -- otherwise the panel
+        // being open freezes whatever asked (a shell prompt that runs 6n).
+        answer_parser_queries();
         return;
     }
 
@@ -213,19 +217,7 @@ void App::on_pty_data(const char* data, size_t len) {
     if (parser_) {
         parser_->feed(reinterpret_cast<const uint8_t*>(data), len);
     }
-
-    // DSR/CPR replies come from the shadow model, not the outer terminal: the
-    // child's coordinates are the ones it sees, and term-ime owns the outer
-    // screen (scroll region, origin mode for a top bar) on its behalf.
-    if (parser_) {
-        std::string reply = parser_->take_reply();
-        if (!reply.empty()) {
-            // Not inside a keyboard batch, so nothing else would flush this:
-            // the reply has to leave now or the child waits forever.
-            queue_for_shell(std::vector<uint8_t>(reply.begin(), reply.end()));
-            flush_tx_batch();
-        }
-    }
+    answer_parser_queries();
 
     // The child's alternate-screen exit was filtered from the stream; the
     // Parser has just restored the primary screen, so repaint it (the outer
@@ -240,6 +232,21 @@ void App::on_pty_data(const char* data, size_t len) {
     // 重绘恢复(monkey 发现 F4)。scroll region(init 的 DECSTBM)进一步保证
     // shell 输出不落 到状态栏行。
     render_candidates_bar();
+}
+
+void App::answer_parser_queries() {
+    // DSR/CPR replies come from the shadow model, not the outer terminal: the
+    // child's coordinates are the ones it sees, and term-ime owns the outer
+    // screen (scroll region, origin mode for a top bar) on its behalf.
+    if (!parser_)
+        return;
+    std::string reply = parser_->take_reply();
+    if (reply.empty())
+        return;
+    // Not inside a keyboard batch, so nothing else would flush this: the reply
+    // has to leave now or the child waits forever.
+    queue_for_shell(std::vector<uint8_t>(reply.begin(), reply.end()));
+    flush_tx_batch();
 }
 
 void App::refresh_ime_snapshot() {

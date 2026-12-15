@@ -102,6 +102,8 @@ class App {
     // The single way bytes reach the child: append to the batch being assembled.
     // Order is preserved by the append itself; flush_tx_batch() writes it out.
     void queue_for_shell(const std::vector<uint8_t>& bytes);
+    // Drains Parser replies (CPR/DSR) into the child's pty, immediately.
+    void answer_parser_queries();
     void flush_tx_batch();
     void write_to_pty(const std::vector<uint8_t>& bytes);
     void on_language_change(const LanguageConfig& lang);

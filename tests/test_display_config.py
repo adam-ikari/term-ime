@@ -255,6 +255,32 @@ def run_query_case():
     finally:
         s.close()
 
+def run_query_during_settings_case():
+    """A query the child is blocked on is answered even while the panel is open.
+
+    The settings panel is a fullscreen overlay that hides shell output, but it
+    must not hide the ANSWER: a program waiting on 6n would hang for as long as
+    the user keeps the panel open. The query is emitted by the child after a
+    delay, so the panel is already open when it arrives.
+    """
+    s = Session({})
+    try:
+        ok, _ = s.wait_for(rb"\^A")
+        check("query-in-panel: ready", ok)
+        s.read(0.3)
+        s.send(b"stty -icanon -echo; sleep 2; printf '\\033[4;2H\\033[6n'; od -An -c -N 6; stty icanon echo\r")
+        time.sleep(0.5)
+        s.send(b"\x01s")  # panel opens before the query is emitted
+        time.sleep(3.5)   # query arrives (and is answered) while it is open
+        s.send(b"\x01s")  # close it
+        time.sleep(1.5)
+        out = clean(s.read(1.5))
+        # Without the fix the reply never reaches od, so this line is absent.
+        check("query-in-panel: shadow coordinates answered", "033   [   4   ;   2   R" in out,
+              out[-60:].replace("\n", " "))
+    finally:
+        s.close()
+
 def main():
     if not os.path.exists(BIN):
         print(f"Error: {BIN} not found")
@@ -299,6 +325,7 @@ def main():
     run_sgr_redraw_case()
     run_chord_close_case()
     run_query_case()
+    run_query_during_settings_case()
 
     passed = sum(1 for _, ok in RESULTS if ok)
     print("\n===== %d/%d PASS =====" % (passed, len(RESULTS)))

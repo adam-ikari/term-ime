@@ -5,7 +5,7 @@ category: decision
 status: active
 tags: [terminal, parser, architecture, query]
 created: "2026-09-17T15:26:24"
-updated: "2026-12-16T00:24:04"
+updated: "2026-12-16T00:43:17"
 ---
 
 <!-- compiled_truth -->
@@ -60,5 +60,11 @@ updated: "2026-12-16T00:24:04"
 - time: 2026-12-16T00:24:04
   kind: decision
   summary: "查询分两类：CPR/DSR 由 term-ime 按 shadow Screen 自答，DA/OSC 颜色透传"
+  source: "2026-12-16 积压清理（Quadra 指派）"
+  affects: [passthrough-query-architecture]
+
+- time: 2026-12-16T00:43:17
+  kind: evidence
+  summary: "设置面板打开时也自答查询：面板是覆盖层，不转发 shell 输出，但子进程在等 6n 的答案，面板开着不能把它冻住。App::answer_parser_queries 在两个分支共用，回复写入子进程 pty 并立即 flush。e2e tests/test_display_config.py query-in-panel 用例：查询在面板已打开后发出，未修复二进制实测 FAIL、修复后 PASS"
   source: "2026-12-16 积压清理（Quadra 指派）"
   affects: [passthrough-query-architecture]
