@@ -166,9 +166,10 @@ namespace {
 constexpr int kMaxDescriptionWidth = 52;
 
 const std::vector<const char*> kDescriptionKeys = {
-    "settings.ui_language.desc", "settings.max_candidates.desc", "settings.fuzzy.zh_z.desc",
-    "settings.fuzzy.n_l.desc",   "settings.fuzzy.r.desc",        "settings.fuzzy.hu_f.desc",
-    "settings.fuzzy.nose.desc",  "settings.close.desc",
+    "settings.ui_language.desc",    "settings.input_language.desc", "settings.max_candidates.desc",
+    "settings.mode_indicator.desc", "settings.bar_position.desc",   "settings.fuzzy.zh_z.desc",
+    "settings.fuzzy.n_l.desc",      "settings.fuzzy.r.desc",        "settings.fuzzy.hu_f.desc",
+    "settings.fuzzy.nose.desc",     "settings.close.desc",
 };
 }  // namespace
 

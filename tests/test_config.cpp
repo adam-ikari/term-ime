@@ -147,10 +147,14 @@ TEST_F(ConfigTest, MaxCandidatesIsClampedAndTypeSafe) {
     EXPECT_EQ(load_cap(R"({"page_size": 99})").max_candidates, 9);  // legacy key too
     EXPECT_EQ(load_cap(R"({"max_candidates": 3})").max_candidates, 3);  // in range kept
 
-    // A string cap is malformed: default to 9, and the sibling field survives.
+    // A string cap is malformed: default to 9, the sibling field survives, and
+    // the rejected key is named in the notes (a value the program ignored must
+    // be findable instead of guessable).
     AppConfig survived = load_cap(R"({"max_candidates": "lots", "shell": "/bin/zsh"})");
     EXPECT_EQ(survived.max_candidates, 9);
     EXPECT_EQ(survived.shell, "/bin/zsh");
+    ASSERT_FALSE(survived.load_notes.empty());
+    EXPECT_NE(survived.load_notes.front().find("max_candidates"), std::string::npos);
 
     std::remove(path.c_str());
 }
