@@ -534,6 +534,42 @@ def run_unswallowed_digit_case():
         s.close()
 
 
+def run_coalesced_digit_case():
+    """A digit in the SAME batch that starts a composition must still select.
+
+    Two keys coalesced in one read (paste, or a busy app catching up) reach
+    on_keyboard_data() as one batch, but the candidate window is only
+    re-derived when the batch ends. The digit used to consult the previous
+    frame's slot count -- 0 before the first composition -- decide it was not a
+    selector, and leak to the shell: "n1" left a stray "1" on the command line
+    while `n` was still composing.
+
+    Discriminator: run the line. A leaked digit executes "1" ("1: not found");
+    a selected candidate executes the committed word instead.
+    """
+    s = Session([])
+    try:
+        if not s.wait_for(r"\[EN\]|\[拼\]", seconds=120.0):
+            check("coalesced digit: ready", False)
+            return
+        s.send(b"\x01 ")                  # 中文
+        s.wait_for(r"\[拼\]", seconds=8.0)
+        s.send(b"n1")                     # one write: composition starts, digit follows
+        time.sleep(1.2)
+        s.send(b"\x1b")                   # drop any remaining composition
+        time.sleep(0.8)
+        s.send(b"\x01 ")                  # 英文，后续按键直达 shell
+        time.sleep(0.5)
+        s.send(b"\r")
+        time.sleep(1.4)
+        out = strip_ansi(s.read(1.5))
+        check("coalesced digit: not leaked to the shell",
+              "1: not found" not in out and "not found" in out,
+              out[-60:].replace("\n", " "))
+    finally:
+        s.close()
+
+
 def run_multi_commit_case():
     """Each Enter must commit ITS OWN segment and leave nothing behind.
 
@@ -631,6 +667,7 @@ def main() -> int:
 
     run_commit_case()
     run_multi_commit_case()
+    run_coalesced_digit_case()
     run_unswallowed_digit_case()
     run_escape_sequence_case()
     run_key_exhaustion_case()

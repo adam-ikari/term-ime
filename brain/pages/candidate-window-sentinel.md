@@ -5,7 +5,7 @@ category: decision
 status: active
 tags: [candidate, paging, app, review]
 created: "2026-10-10T11:44:52"
-updated: "2026-10-10T16:34:56"
+updated: "2026-12-11T10:35:29"
 ---
 
 <!-- compiled_truth -->
@@ -54,4 +54,10 @@ updated: "2026-10-10T16:34:56"
   kind: evidence
   summary: "哨兵已删除：advance_candidate_window 即刻算出合法窗口，向后跨页落到上一页尾窗并认领候选页签名。回归测试 tests/test_candidate_paging.py（已加入 ci.yml 的 e2e 步骤）三项断言：新二进制 3/3 通过，修复前二进制 0/3 失败（Enter 丢组合、候选栏 3→1、逗号键退回页首跳过整页）。"
   source: "2026-10-10 修复轮"
+  affects: [candidate-window-sentinel]
+
+- time: 2026-12-11T10:35:29
+  kind: evidence
+  summary: "同日补充：select 路径（数字键）还会读 candidate_slots_，它在批次内同样是渲染派生的。一次 read 里「组合开始 + 数字」连在一起时，数字会拿上一帧的槽数判断，槽数为 0 就把数字漏给 shell（'n1' 在命令行留下多余的 1）。修复：数字键先用 candidate_page_signature(ime_->candidates()) 对比上一帧签名，不一致就退回页首走 rime 自己的选择器。e2e：tests/test_fuzzy_pinyin.py 的 coalesced digit 用例；对回退修复的二进制实测 FAIL（1: not found），修复后 PASS。"
+  source: "2026-12-11 src 全量评审修复轮"
   affects: [candidate-window-sentinel]
