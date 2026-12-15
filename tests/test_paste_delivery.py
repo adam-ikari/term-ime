@@ -162,7 +162,9 @@ def dropped_bytes(log_path):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--bytes", type=int, default=64 * 1024)
+    # The outbound queue is 64 KiB, so a paste at or below it never exercises
+    # the queueing path: 1 MiB does, and still delivers byte for byte.
+    ap.add_argument("--bytes", type=int, default=1024 * 1024)
     ap.add_argument("--stall", type=int, default=0, help="seconds the reader sleeps before reading")
     args = ap.parse_args()
 
