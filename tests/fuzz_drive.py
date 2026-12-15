@@ -45,6 +45,7 @@ is a tool to run deliberately, not on every push.
 
 import os
 import pty
+import re
 import random
 import select
 import signal
@@ -230,6 +231,125 @@ def drive(actions, home):
     return status, detail
 
 
+def run_expect(acts, expect, home):
+    """Like drive(), but the collected output must contain `expect`.
+
+    The survival check says nothing about whether the right bytes came out;
+    these cases pin the three swallowing bugs that were fixed by hand (Enter
+    not committing, `[7` losing the 7, a torn escape sequence) as observable
+    output: the shell must actually receive what the user typed.
+    """
+    pid, master = pty.fork()
+    if pid == 0:
+        os.environ["HOME"] = home
+        os.environ["XDG_CONFIG_HOME"] = os.path.join(home, ".config")
+        os.environ["XDG_DATA_HOME"] = os.path.join(home, ".local", "share")
+        os.environ["TERM"] = "xterm-256color"
+        os.environ["SHELL"] = "/bin/sh"
+        os.execv(BIN, [BIN])
+        os._exit(127)
+    fcntl.ioctl(master, termios.TIOCSWINSZ, struct.pack("HHHH", 30, 120, 0, 0))
+    fcntl.fcntl(master, fcntl.F_SETFL,
+                fcntl.fcntl(master, fcntl.F_GETFL) | os.O_NONBLOCK)
+    time.sleep(6.0)
+    out = b""
+    for act in acts:
+        if isinstance(act, ms.Wait):
+            time.sleep(act.ms / 1000.0)
+        else:
+            data = act.to_bytes() if hasattr(act, "to_bytes") else b""
+            if data:
+                try:
+                    os.write(master, data)
+                except OSError:
+                    break
+        time.sleep(0.05)
+        try:
+            while select.select([master], [], [], 0)[0]:
+                out += os.read(master, 65536)
+        except OSError:
+            pass
+    end = time.time() + 2.0
+    while time.time() < end:
+        try:
+            ready = select.select([master], [], [], 0.1)[0]
+            if ready:
+                out += os.read(master, 65536)
+        except OSError:
+            break
+    try:
+        os.kill(pid, signal.SIGKILL)
+        os.waitpid(pid, 0)
+    except Exception:
+        pass
+    try:
+        os.close(master)
+    except Exception:
+        pass
+    # Match on the screen text: the raw stream interleaves SGR between a
+    # character and what follows it, so a byte-exact match of visible text is
+    # a false negative waiting to happen.
+    text = re.sub(rb"\x1b\[[0-9;?]*[a-zA-Z]", b"", out)
+    expect = expect.encode() if isinstance(expect, str) else expect
+    if expect in text:
+        return "ok", ""
+    return "wrong", "missing %r in %d bytes of output" % (expect, len(out))
+
+
+# The three bugs fixed by hand, each as the observable the shell sees:
+#   enter-commits : "nihao" + Enter puts 你好 on the shell line; the second
+#                   Enter executes it, so the shell answers "not found".
+#   digit-7       : in Chinese mode `[7` opens a CSI with the IME still owning
+#                   the preedit; the 7 must stay visible in the pinyin line
+#                   ("7 [拼]") instead of being dropped (fixed in 34710c7).
+#   torn-sequence : Delete (ESC [ 3 ~) with a composition up must leave the
+#                   composition alone and must not be committed as pinyin plus
+#                   a literal "[3~" injected into the input line.
+EXPECT_CASES = {
+    "enter-commits": (
+        [ms.CtrlA(next="space", other_byte=95),
+         ms.Printable("nihao"), ms.Enter(), ms.Enter()],
+        "not found",
+    ),
+    # In Chinese mode '[' opens a CSI, so the 7 is the sequence's payload and
+    # the pair only reaches the shell once something terminates it: Enter
+    # completes it, and the shell must receive BOTH bytes.
+    "digit-7": (
+        [ms.CtrlA(next="space", other_byte=95),
+         ms.Printable("[7"), ms.Enter(), ms.Wait(ms=300)],
+        "7 [拼]",
+    ),
+    "torn-sequence": (
+        [ms.CtrlA(next="space", other_byte=95),
+         ms.Printable("ni"),
+         ms.Byte(0x1b), ms.Byte(ord("[")), ms.Byte(ord("3")), ms.Byte(ord("~")),
+         ms.Wait(ms=300)],
+        # The IME leaves the composition alone and does not inject a literal
+        # "[3~" into the input line; the sequence is forwarded and the shell's
+        # line editor eats it, which is why this checks the IME's side only.
+        # The preedit after the sequence must still be ni's candidates -- the
+        # broken version showed "3 [拼]" with 「 candidates (it fed the '3' to
+        # the IME and dropped the rest), so the absence of that marker is the
+        # discriminating part.
+        "9.利",
+    ),
+}
+
+
+def run_expect_cases():
+    findings = []
+    for name, (acts, expect) in EXPECT_CASES.items():
+        home = "/tmp/fuzz_expect_%s" % name
+        os.system("rm -rf %s && mkdir -p %s" % (home, home))
+        status, detail = run_expect(acts, expect, home)
+        if status == "ok":
+            print("  ok   expect %s" % name, flush=True)
+        else:
+            print("  %-4s expect %s -- %s" % (status, name, detail), flush=True)
+            findings.append((name, acts, detail))
+    return findings
+
+
 def WTERMSIG(st):
     return os.WTERMSIG(st) if hasattr(os, "WTERMSIG") else (st & 0x7F)
 
@@ -269,6 +389,7 @@ def main():
         return 1
 
     probe_failures = run_probes()
+    expect_failures = run_expect_cases()
 
     findings = []
     for r in range(rounds):
@@ -289,16 +410,21 @@ def main():
             findings.append((seed, bias, acts, detail))
 
     total_probes = len(ms.PROBES)
-    print("\n%d/%d probes clean, %d/%d random rounds clean"
+    total_expect = len(EXPECT_CASES)
+    print("\n%d/%d probes clean, %d/%d expect cases clean, %d/%d random rounds clean"
           % (total_probes - len(probe_failures), total_probes,
+             total_expect - len(expect_failures), total_expect,
              rounds - len(findings), rounds))
+    for name, acts, detail in expect_failures:
+        print("\n=== EXPECT FINDING %s: %s" % (name, detail))
+        print("    " + " ".join(repr(a) for a in acts))
     for name, acts, detail in probe_failures:
         print("\n=== PROBE FINDING %s: %s" % (name, detail))
         print("    " + " ".join(repr(a) for a in acts))
     for seed, bias, acts, detail in findings:
         print("\n=== FINDING seed=%d bias=%s: %s" % (seed, bias, detail))
         print("    " + " ".join(repr(a) for a in acts))
-    return 1 if (findings or probe_failures) else 0
+    return 1 if (findings or probe_failures or expect_failures) else 0
 
 
 if __name__ == "__main__":
