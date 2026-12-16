@@ -133,6 +133,13 @@ struct Machine {
             state<Normal> + event<Byte> / forward_byte,
 
             // Escape state
+            // Ctrl+A is the chord prefix, not the byte to glue onto a pending
+            // bare ESC: on_keyboard_data clears the orphaned-ESC timer for any
+            // new input ("new input supersedes a pending lone-ESC timeout"), so
+            // forwarding ESC+Ctrl+A here would lose the chord and the ESC's own
+            // timer at once. Ctrl+A Space after a stray ESC must toggle, and
+            // Ctrl+A Ctrl+C must quit.
+            state<Escape> + event<Byte>[is_ctrl_a] = state<Prefix>,
             state<Escape> + event<Byte>[is_csi] / buffer_byte = state<EscapeCSI>,
             state<Escape> + event<Byte> / forward_escape = state<Normal>,
 

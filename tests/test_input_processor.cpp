@@ -344,3 +344,21 @@ TEST(InputProcessorTest, CtrlAAfterHalfOpenCsiStartsPrefix) {
     EXPECT_EQ(rs[4].data[1], 0x03);
     EXPECT_FALSE(p.in_escape());
 }
+
+// ---- Ctrl+A after a bare ESC starts a new chord, not ESC data ----
+// A pending lone ESC is superseded by any new input (on_keyboard_data clears
+// its orphan timer), so Ctrl+A must become the prefix instead of being glued
+// onto the ESC and forwarded: otherwise Ctrl+A Space after a stray ESC does not
+// toggle and Ctrl+A Ctrl+C does not quit.
+TEST(InputProcessorTest, CtrlAAfterBareEscStartsPrefix) {
+    InputProcessor p;
+    auto rs = feed(p, {0x1b, 0x01, 0x03});
+    EXPECT_FALSE(rs[0].forward);
+    // The ESC is superseded, not forwarded together with Ctrl+A.
+    EXPECT_FALSE(rs[1].forward);
+    EXPECT_TRUE(rs[2].forward);
+    ASSERT_EQ(rs[2].data.size(), 2u);
+    EXPECT_EQ(rs[2].data[0], 0x01);
+    EXPECT_EQ(rs[2].data[1], 0x03);
+    EXPECT_FALSE(p.in_escape());
+}
