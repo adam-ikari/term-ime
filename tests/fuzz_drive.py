@@ -39,8 +39,9 @@ pass as ok).
 Usage:
     python3 tests/fuzz_drive.py [rounds] [steps_per_round] [seed]
 
-Not wired into CI: a round pays ~6s of librime deploy plus 20ms per step, so it
-is a tool to run deliberately, not on every push.
+Not wired into CI: a round pays the librime deploy (polled until the bar is
+painted, ~6s idle) plus 20ms per step, so it is a tool to run deliberately,
+not on every push.
 """
 
 import os
@@ -62,6 +63,38 @@ import monkey_sequences as ms  # noqa: E402
 BIN = str(Path(__file__).resolve().parents[1] / "build" / "term-ime")
 
 
+def wait_ready(master, timeout=30.0):
+    """Wait until the app has painted its status bar; return the output read.
+
+    A fixed sleep raced the librime deploy into a fresh HOME: measured at 5.5s
+    on an idle machine, so the old 6s sleep had almost no margin, and under
+    load the first keys were dropped in the startup readiness window. That
+    surfaced as expect cases failing intermittently while the same case
+    passed when run alone. Polling the painted bar removes the race; the
+    timeout keeps a hung/never-starting app from hanging the driver.
+    """
+    out = b""
+    end = time.time() + timeout
+    while time.time() < end:
+        try:
+            ready = select.select([master], [], [], 0.1)[0]
+        except OSError:
+            break
+        if not ready:
+            continue
+        try:
+            chunk = os.read(master, 65536)
+        except OSError:
+            break
+        if not chunk:
+            break
+        out += chunk
+        text = re.sub(rb"\x1b\[[0-9;?]*[a-zA-Z]", b"", out)
+        if b"[EN]" in text or "[\u62fc]".encode() in text:
+            break
+    return out
+
+
 def drive(actions, home):
     """Feed `actions` into a fresh term-ime. Returns (status, detail).
 
@@ -81,12 +114,7 @@ def drive(actions, home):
     flags = fcntl.fcntl(master, fcntl.F_GETFL)
     fcntl.fcntl(master, fcntl.F_SETFL, flags | os.O_NONBLOCK)
 
-    time.sleep(6.0)  # let librime deploy into the fresh HOME
-    try:
-        while select.select([master], [], [], 0.0)[0]:
-            os.read(master, 65536)
-    except OSError:
-        pass
+    wait_ready(master)  # librime deploys into the fresh HOME first
 
     # Liveness: a resize is processed by the same loop that reads keys, and a
     # live app answers it by repainting. A wedged process keeps the pty open and
@@ -251,8 +279,7 @@ def run_expect(acts, expect, home):
     fcntl.ioctl(master, termios.TIOCSWINSZ, struct.pack("HHHH", 30, 120, 0, 0))
     fcntl.fcntl(master, fcntl.F_SETFL,
                 fcntl.fcntl(master, fcntl.F_GETFL) | os.O_NONBLOCK)
-    time.sleep(6.0)
-    out = b""
+    out = wait_ready(master)
     for act in acts:
         if isinstance(act, ms.Wait):
             time.sleep(act.ms / 1000.0)
