@@ -5,7 +5,7 @@ category: decision
 status: active
 tags: [licensing, release, packaging]
 created: "2026-10-09T16:01:54"
-updated: "2026-12-16T08:12:36"
+updated: "2026-12-16T08:14:52"
 ---
 
 <!-- compiled_truth -->
@@ -68,5 +68,11 @@ updated: "2026-12-16T08:12:36"
 - time: 2026-12-16T08:12:36
   kind: evidence
   summary: "重跑 tools/collect-licenses.sh: 20 个文件与 LICENSES/ 逐字节一致(diff -r 无输出), 生成器与已提交产物同步"
+  source: 2026-12-16
+  affects: [distribution-licensing]
+
+- time: 2026-12-16T08:14:52
+  kind: evidence
+  summary: "发布清单核对: 二进制静态链接(stripped), ctest 157/157, test-input-e2e/test-ui-jsx/test-settings 均 rc=0"
   source: 2026-12-16
   affects: [distribution-licensing]
