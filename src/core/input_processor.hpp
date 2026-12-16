@@ -137,6 +137,13 @@ struct Machine {
             state<Escape> + event<Byte> / forward_escape = state<Normal>,
 
             // EscapeCSI state
+            // Ctrl+A restarts the app's chord prefix instead of becoming CSI
+            // data. A control byte is never a valid CSI continuation and the
+            // malformed prefix is dropped either way (the generic row below
+            // forwards only the byte), but without this row the quit chord
+            // Ctrl+A Ctrl+C lost its prefix here: Ctrl+C went to the shell and
+            // the app never exited (fuzz seeds 1024/1036 ended in this state).
+            state<EscapeCSI> + event<Byte>[is_ctrl_a] = state<Prefix>,
             state<EscapeCSI> + event<Byte>[is_final] / complete_escape = state<Normal>,
             state<EscapeCSI> + event<Byte>[can_extend] / buffer_byte,
             // A byte that can neither terminate nor extend the sequence — a

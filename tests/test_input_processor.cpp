@@ -323,3 +323,24 @@ TEST(InputProcessorTest, EscO_NonSsfinalForwardsKeyIndependently) {
     EXPECT_EQ(rs[2].data[0], 'x');  // forwarded alone, not glued to ESC O
     EXPECT_FALSE(p.in_escape());
 }
+
+// ---- Ctrl+A after a half-open CSI starts a new chord, not CSI data ----
+// A pending CSI is kept across reads by design. The quit chord Ctrl+A Ctrl+C
+// arriving in that state used to lose its Ctrl+A (forwarded as a lone control
+// byte), so Ctrl+C reached the shell instead of quitting and the app never
+// exited -- fuzz seeds 1024 and 1036 ended in exactly this state.
+TEST(InputProcessorTest, CtrlAAfterHalfOpenCsiStartsPrefix) {
+    InputProcessor p;
+    auto rs = feed(p, {0x1b, '[', '4', 0x01, 0x03});
+    EXPECT_FALSE(rs[0].forward);
+    EXPECT_FALSE(rs[1].forward);
+    EXPECT_FALSE(rs[2].forward);  // '4' buffered as a CSI parameter
+    // Ctrl+A is not forwarded as CSI data; it restarts the app prefix.
+    EXPECT_FALSE(rs[3].forward);
+    // Ctrl+C then completes the quit chord as one pair.
+    EXPECT_TRUE(rs[4].forward);
+    ASSERT_EQ(rs[4].data.size(), 2u);
+    EXPECT_EQ(rs[4].data[0], 0x01);
+    EXPECT_EQ(rs[4].data[1], 0x03);
+    EXPECT_FALSE(p.in_escape());
+}
