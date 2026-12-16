@@ -5,7 +5,7 @@ category: decision
 status: active
 tags: [licensing, release, packaging]
 created: "2026-10-09T16:01:54"
-updated: "2026-10-17T17:41:54"
+updated: "2026-12-16T08:12:36"
 ---
 
 <!-- compiled_truth -->
@@ -63,4 +63,10 @@ updated: "2026-10-17T17:41:54"
   kind: reversal
   summary: "luna_pinyin.dict.yaml 的授权从「MIT，本项目原创」纠正为 LGPL-3.0（以随包 dict/LICENSE 与 fork bdbd5764 为准）；新增 opencc/emoji* 三个 LGPL-3.0 数据；升 pin 收尾清单由「同步版本列」扩为三项：版本列 + 数据文件授权表 + 重跑 collect-licenses.sh"
   source: "2026-10-15 升 librime 到 4ea39b33：新词库加 emoji、且发现 luna 错标"
+  affects: [distribution-licensing]
+
+- time: 2026-12-16T08:12:36
+  kind: evidence
+  summary: "重跑 tools/collect-licenses.sh: 20 个文件与 LICENSES/ 逐字节一致(diff -r 无输出), 生成器与已提交产物同步"
+  source: 2026-12-16
   affects: [distribution-licensing]
