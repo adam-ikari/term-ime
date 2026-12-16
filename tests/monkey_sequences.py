@@ -337,11 +337,31 @@ def _p6_exit_hang() -> List[Action]:
     ]
 
 
+def _p7_quit_after_torn_csi() -> List[Action]:
+    """Leave the SM in EscapeCSI with a child that outlives Ctrl+C.
+
+    `stty -isig` makes the child pty stop turning 0x03 into SIGINT and `cat`
+    keeps reading, so the quit chord's second byte cannot end the session by
+    killing the shell. The shutdown check then has to see the chord itself
+    work: before b38fb5d, Esc[4 ate its Ctrl+A, the 0x03 only reached cat, and
+    the run was reported hung (fuzz seeds 1024/1036)."""
+    return [
+        Printable("echo READY; stty -isig; cat"),
+        Enter(),
+        Wait(ms=400),
+        Esc(),
+        Byte(ord("[")),
+        Byte(ord("4")),
+        Wait(ms=100),
+    ]
+
+
 PROBES = {
     "P1": _p1_escapecsi(),
     "P2": _p2_toggle_mid_composition(),
     "P3": _p3_settings_esc(),
     "P6": _p6_exit_hang(),
+    "P7": _p7_quit_after_torn_csi(),
 }
 
 

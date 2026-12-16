@@ -2,7 +2,7 @@
 
 本文件记录用 **term-debug-mcp**(`mcp__tui-debug__*` 工具)驱动 term-ime 做 monkey 测试的方法与发现。测试通过 `tui_start` 启动真实 term-ime 进程,用 `tui_key`/`tui_type` 发送按键,用 `tui_grid`(结构化 24×80 字符网格)、`tui_alive`(进程存活/退出码)、`tui_cursor` 做断言。
 
-序列模型与重放在 `tests/monkey_sequences.py`(Action 数据类、加权生成器、P1–P6 定向探测序列、JSONL 日志/replay)。
+序列模型与重放在 `tests/monkey_sequences.py`(Action 数据类、加权生成器、P1–P7 定向探测序列、JSONL 日志/replay)。
 
 ## 运行方式
 
@@ -101,7 +101,7 @@
 
 **观测**:5 个 seed 全部 `exit=0`(进程未中途退出)。INV-1(无崩溃)在概率性输入下成立。
 
-**结论**:已知的 F1–F4 均为**确定性**的状态/体验问题(需特定半引导序列触发),纯随机输入未触发崩溃或数据竞争崩溃。monkey test 的价值在于:随机游走守住"无崩溃"底线,定向探测(P1–P3、P6)暴露体验问题。
+**结论**:已知的 F1–F4 均为**确定性**的状态/体验问题(需特定半引导序列触发),纯随机输入未触发崩溃或数据竞争崩溃。monkey test 的价值在于:随机游走守住"无崩溃"底线,定向探测(P1–P3、P6、P7)暴露体验问题。
 
 ---
 

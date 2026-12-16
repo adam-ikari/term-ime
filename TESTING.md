@@ -67,7 +67,7 @@
 通过数，裸 `assert` 在 `-O` 下还会被优化掉。
 
 > `tests/fuzz_drive.py`（手动，不在 CI）驱动 `tests/monkey_sequences.py` 的动作模型
-> 与四个定向探针：每步之后交替 resize 做存活探针（无响应记 `hung`），序列结束后
+> 与五个定向探针：每步之后交替 resize 做存活探针（无响应记 `hung`），序列结束后
 > 发 Ctrl+A Ctrl+C 并检查退出码（关停崩溃/卡死可见）。`EXPECT_CASES` 另有一组带
 > 期望输出的断言序列（Enter 提交、`[7`、转义不拆散、面板期间 CPR、粘贴字节序、
 > 越过候选页的数字键、resize 保留组合、面板 chord 关闭），输出对不上同样记
