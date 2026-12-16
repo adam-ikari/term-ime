@@ -56,7 +56,7 @@ struct AppConfig {
     std::string candidate_bar_position = "bottom";  // "bottom" or "top"
 
     // Logging, applied by main() once the config is read.
-    std::string log_level = "warn";  // "debug", "info", "warn", "error"
+    std::string log_level = "info";  // "debug", "info", "warn", "error"
     std::string log_file = "";       // empty = ~/.cache/term-ime/term-ime.log
 
     // Trouble seen while loading, carried out with the result instead of being

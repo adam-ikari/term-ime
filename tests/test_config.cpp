@@ -13,7 +13,7 @@ TEST_F(ConfigTest, DefaultConfig) {
     AppConfig config;
     EXPECT_EQ(config.shell, "/bin/bash");
     EXPECT_EQ(config.max_candidates, 9);
-    EXPECT_EQ(config.log_level, "warn");
+    EXPECT_EQ(config.log_level, "info");
     EXPECT_TRUE(config.show_mode_indicator);
 }
 
@@ -296,14 +296,14 @@ TEST_F(ConfigTest, LogLevelIsSanitized) {
     EXPECT_EQ(load(R"({"log_level": "info"})").log_level, "info");
     EXPECT_EQ(load(R"({"log_level": "warn"})").log_level, "warn");
     EXPECT_EQ(load(R"({"log_level": "error"})").log_level, "error");
-    EXPECT_EQ(load(R"({"log_level": "trace"})").log_level, "warn");   // unknown -> default
-    EXPECT_EQ(load(R"({"log_level": ""})").log_level, "warn");         // blank -> default
-    EXPECT_EQ(load(R"({"log_level": 5})").log_level, "warn");          // wrong type -> default
-    EXPECT_EQ(load(R"({"log_level": null})").log_level, "warn");
+    EXPECT_EQ(load(R"({"log_level": "trace"})").log_level, "info");   // unknown -> default
+    EXPECT_EQ(load(R"({"log_level": ""})").log_level, "info");         // blank -> default
+    EXPECT_EQ(load(R"({"log_level": 5})").log_level, "info");          // wrong type -> default
+    EXPECT_EQ(load(R"({"log_level": null})").log_level, "info");
 
     // A malformed level must not discard a sibling field.
     AppConfig survived = load(R"({"log_level": "chatty", "shell": "/bin/zsh"})");
-    EXPECT_EQ(survived.log_level, "warn");
+    EXPECT_EQ(survived.log_level, "info");
     EXPECT_EQ(survived.shell, "/bin/zsh");
 
     std::remove(path.c_str());

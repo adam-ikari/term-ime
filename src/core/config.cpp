@@ -192,8 +192,8 @@ AppConfig AppConfig::from_json(const json& j) {
     }
 
     // Sanitize log_level to the legal set; anything else (unknown string or
-    // wrong type) -> "warn" without discarding the config.
-    cfg.log_level = "warn";
+    // wrong type) -> "info" without discarding the config.
+    cfg.log_level = "info";
     if (j.contains("log_level") && j["log_level"].is_string()) {
         const std::string lvl = j["log_level"].get<std::string>();
         if (lvl == "debug" || lvl == "info" || lvl == "warn" || lvl == "error")
