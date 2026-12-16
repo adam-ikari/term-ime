@@ -967,3 +967,19 @@ TEST_F(Utf8Test, OriginModeResetsRegionToWholeScreen) {
     feed(parser, "\x1b[5;1H");
     EXPECT_EQ(screen.cursor_row(), 4);
 }
+
+// ---- Nested alternate screen: the primary must still be restored ----
+TEST_F(Utf8Test, NestedAlternateScreenRestoresPrimary) {
+    Screen screen(3, 10);
+    Parser parser(screen);
+    feed(parser, "P");            // primary content
+    feed(parser, "\x1b[?1049h");  // enter alt (1049 clears)
+    feed(parser, "A");
+    feed(parser, "\x1b[?1049h");  // a second enter: one alt buffer, not a stack
+    feed(parser, "B");
+    feed(parser, "\x1b[?1049l");  // first exit restores the primary (as xterm)
+    EXPECT_EQ(screen.get(0, 0).ch, U'P')
+        << "nested enter overwrote the saved primary; first exit restored alt leftovers";
+    feed(parser, "\x1b[?1049l");  // second exit is a no-op
+    EXPECT_EQ(screen.get(0, 0).ch, U'P');
+}

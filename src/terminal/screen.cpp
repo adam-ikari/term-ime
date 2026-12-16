@@ -214,10 +214,16 @@ void Screen::clear_line() {
 }
 
 void Screen::push_alternate(bool clear) {
-    alt_grid_ = grid_;  // copy: the primary screen must survive the alt screen
-    alt_cursor_row_ = cursor_row_;
-    alt_cursor_col_ = cursor_col_;
-    alt_saved_ = true;
+    // Entering the alternate screen while already there must not overwrite the
+    // saved primary: the terminal has one alternate buffer, so the first exit
+    // restores the primary (as xterm does). Overwriting made two exits restore
+    // only once and stranded the session on leftover alternate content.
+    if (!alt_saved_) {
+        alt_grid_ = grid_;  // copy: the primary screen must survive the alt screen
+        alt_cursor_row_ = cursor_row_;
+        alt_cursor_col_ = cursor_col_;
+        alt_saved_ = true;
+    }
     if (clear) {
         this->clear();
         move_cursor(0, 0);
