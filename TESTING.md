@@ -50,7 +50,7 @@
 | `test_fuzzy_pinyin.py` | 模糊音 5 组独立开关契约；提交、多段提交、**转义序列整体性**、**按键耗尽**、**未吞数字**、**resize** |
 | `test_e2e.py` | 基本流程：模式切换、组词、选中 |
 | `test_settings_e2e.py` | 设置面板读写与持久化 |
-| `test_settings_panel_e2e.py` | 设置面板键盘导航（指纹字串 `Esc/Tab`，改提示文案要同步） |
+| `test_settings_panel_e2e.py` | 设置面板键盘导航与关闭路径（ESC / Ctrl+A S 之后 shell 行不多字节；指纹字串 `Esc/Tab`，改提示文案要同步） |
 | `test_input_language.py` | 输入语言行真的切换语言并持久化：回调日志里的 rime schema 选择 + 保存后的 config |
 | `test_simplified_candidates.py` | 候选栏必须给简体形式 |
 | `test_candidate_paging.py` | 窄终端翻页不变量：`candidate_window_` 任何时刻都是合法下标（Enter 不丢组合、窗口不塌成 1 项、跨页不跳过） |
@@ -67,10 +67,12 @@
 通过数，裸 `assert` 在 `-O` 下还会被优化掉。
 
 > `tests/fuzz_drive.py`（手动，不在 CI）驱动 `tests/monkey_sequences.py` 的动作模型
-> 与四个定向探针，检查的不变量是**进程必须活着、能响应、能干净退出**：每步之后
-> 交替 resize 做存活探针（无响应记 `hung`），序列结束后发 Ctrl+A Ctrl+C 并检查
-> 退出码（关停崩溃/卡死可见）。它**仍不检查输出对错**。结论只能读作
-> 「没找到崩溃或卡死」，不是「没有问题」。
+> 与四个定向探针：每步之后交替 resize 做存活探针（无响应记 `hung`），序列结束后
+> 发 Ctrl+A Ctrl+C 并检查退出码（关停崩溃/卡死可见）。`EXPECT_CASES` 另有一组带
+> 期望输出的断言序列（Enter 提交、`[7`、转义不拆散、面板期间 CPR、粘贴字节序、
+> 越过候选页的数字键、resize 保留组合、面板 chord 关闭），输出对不上同样记
+> finding 并让驱动非零退出。随机轮次仍只证明「没崩、没卡、能干净退出」，不能读成
+> 「没有问题」。
 
 ### 3. 端到端测试（plain assert）— `test-input-e2e`
 
