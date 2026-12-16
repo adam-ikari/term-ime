@@ -217,6 +217,29 @@ class CsiMalformed(Action):
 
 
 @dataclass
+class PrivateMode(Action):
+    """Set or reset a DEC private mode (ESC [ ? mode h/l).
+
+    The modes here all change what the shadow owns: the alternate screen
+    (47/1047/1049), saved cursor (1048) and origin mode (6). Random rounds had
+    no way to reach them before -- CsiMalformed only sends digits -- so the
+    alt-screen path (where a nested enter used to overwrite the saved primary)
+    was never exercised by the fuzzer."""
+    mode: int = 1049
+    set: bool = True
+    kind = "private_mode"
+
+    def to_bytes(self) -> bytes:
+        return ("\x1b[?%d%s" % (self.mode, "h" if self.set else "l")).encode()
+
+    def serialize(self) -> dict:
+        d = super().serialize()
+        d["mode"] = self.mode
+        d["set"] = self.set
+        return d
+
+
+@dataclass
 class Resize(Action):
     rows: int = 24
     cols: int = 80
@@ -267,6 +290,9 @@ _WEIGHTS: List[tuple] = [
     ("csi_malformed", 6, lambda rng: CsiMalformed(
         digit_run="".join(rng.choice("0123456789;") for _ in range(rng.randint(1, 8))),
         terminate=rng.random() < 0.5)),
+    ("private_mode", 4, lambda rng: PrivateMode(
+        mode=rng.choice([47, 1047, 1048, 1049, 6]),
+        set=rng.random() < 0.5)),
     ("symbols", 6, lambda rng: Printable(rng.choice(
         string.ascii_uppercase + "`-=[]\\;',./"))),
     ("resize", 2, lambda rng: Resize(rows=rng.randint(12, 60), cols=rng.randint(40, 200))),
