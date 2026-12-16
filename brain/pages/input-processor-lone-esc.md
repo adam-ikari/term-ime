@@ -5,7 +5,7 @@ category: decision
 status: active
 tags: [input, escape, state-machine, app]
 created: "2026-12-11T08:44:52"
-updated: "2026-12-16T17:38:13"
+updated: "2026-12-16T18:15:00"
 ---
 
 <!-- compiled_truth -->
@@ -30,10 +30,11 @@ updated: "2026-12-16T17:38:13"
 
 - 未完成的 CSI 留在状态机里等下一批补齐，不为它启动 50ms 孤儿 ESC 定时器；
   否则定时器会把 ESC 转发给 shell，并丢掉已收到的 `[`。
-- 例外：`EscapeCSI` 状态下 Ctrl+A 重新开始 chord 前缀（`b38fb5d`）。控制字节
-  本来就不是合法的 CSI 续接，残缺前缀照旧丢弃；否则 quit chord 的 Ctrl+A 被
-  当数据转发，Ctrl+C 只到 shell，shell 有前台进程时应用永远不退（fuzz seed
-  1024/1036）。
+- 例外：`Escape` / `EscapeCSI` 状态下 Ctrl+A 重新开始 chord 前缀
+  （`b38fb5d`、`3bd9564`）。Ctrl+A 是应用级前缀，且新输入本来就会清掉孤儿
+  ESC 定时器（「新输入取代待定 ESC」）；若把它粘进序列转发，chord 与它的
+  定时器同时丢失：Ctrl+A Space 不切换、Ctrl+A Ctrl+C 不退出（fuzz seed
+  1024/1036 卡死就是后者的 CSI 形态）。
 - 设置面板同样只在 `lone_escape()` 时把 ESC 当作关闭键。
 - 定时器只能有一个：重新布防前先清掉旧的（`be2c186`）。否则面板已把 ESC
   当取消键消费之后，旧定时器仍会触发，把一个陈旧 ESC 注入 shell 正在编辑的行
@@ -92,4 +93,10 @@ updated: "2026-12-16T17:38:13"
   kind: decision
   summary: "补记 EscapeCSI 状态下 Ctrl+A 重新开始 chord 前缀（quit chord 不再被吞）"
   source: 2026-12-16 fuzz seed 1024/1036
+  affects: [input-processor-lone-esc]
+
+- time: 2026-12-16T18:15:00
+  kind: decision
+  summary: "Ctrl+A 在 Escape/EscapeCSI 两种待定转义状态下都重新开始 chord 前缀（b38fb5d、3bd9564）"
+  source: "2026-12-16 fuzz 与 SM 修复"
   affects: [input-processor-lone-esc]
