@@ -345,11 +345,10 @@ def test_settings_panel():
         # 50ms orphaned-ESC timer can fire between the two writes and forward a
         # bare ESC into the shell's line -- first byte of the probe lost
         # ("secho: not found"), reproduced at roughly 1 run in 5.
-        send(master_fd, b"\x1b")
         # Probe the shell rather than matching a prompt string: $SHELL and its
         # startup files decide what a prompt looks like, so only the evaluated
         # probe proves the shell view is live again.
-        send(master_fd, b"echo SHELLVIEW$((6*7))\r")
+        send(master_fd, b"\x1becho SHELLVIEW$((6*7))\r")
         # Match the shell's answer, not the probe's echo: with the echo in the
         # stream, "SHELLVIEW42" appears even when the shell ran "secho..." and
         # failed, which reported shell_back=True for a dead probe.
