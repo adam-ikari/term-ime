@@ -32,7 +32,7 @@
 
 ### 2. 端到端测试（python + PTY）— **CI 实际跑的就是这一批**
 
-这 11 个套件跑真实二进制：独立 HOME + 一次性 rime 用户目录 + PTY。它们是本项目
+这 13 个套件跑真实二进制：独立 HOME + 一次性 rime 用户目录 + PTY。它们是本项目
 最有价值的测试 —— 三个吞键 bug（Enter 不提交、`[7` 丢 7、转义序列被拆散）全是在这里
 被 e2e 断言逮住的，不是靠单元测试。
 
@@ -51,10 +51,12 @@
 | `test_e2e.py` | 基本流程：模式切换、组词、选中 |
 | `test_settings_e2e.py` | 设置面板读写与持久化 |
 | `test_settings_panel_e2e.py` | 设置面板键盘导航（指纹字串 `Esc/Tab`，改提示文案要同步） |
+| `test_input_language.py` | 输入语言行真的切换语言并持久化：回调日志里的 rime schema 选择 + 保存后的 config |
 | `test_simplified_candidates.py` | 候选栏必须给简体形式 |
 | `test_candidate_paging.py` | 窄终端翻页不变量：`candidate_window_` 任何时刻都是合法下标（Enter 不丢组合、窗口不塌成 1 项、跨页不跳过） |
 | `test_candidate_paging_hint.py` | 翻页提示器 `‹ ›`（候选两侧的**常驻槽位**）：有可翻的才画箭头、槽位不显示也占列（候选词不平移）、拼音区跨窗口同一拼法、整行不越界、数字键仍选中所显示 |
 | `test_wide_pair.py` | 宽字符右半格契约（CJK 半格不残影） |
+| `test_display_config.py` | 显示设置必须到达消费者：`show_mode_indicator` / `candidate_bar_position` 对保留滚动区、origin mode、状态栏段的可见效果 |
 | `test_config_types_e2e.py` | 配置加载侧消毒：越界钳制、坏类型按缺省 |
 | `test_punctuation.py` | 中文模式标点交给 librime punctuator，提交全角 |
 | `test_paste_delivery.py` | 大段粘贴到达率与**字节序**；`--stall` 让读者先睡，覆盖出站队列溢出 |
