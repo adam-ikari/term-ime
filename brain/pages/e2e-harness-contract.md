@@ -5,7 +5,7 @@ category: concept
 status: active
 tags: [testing, pty, harness]
 created: "2026-09-15T03:17:45"
-updated: "2026-12-16T07:33:35"
+updated: "2026-12-16T08:04:57"
 ---
 
 <!-- compiled_truth -->
@@ -456,4 +456,10 @@ EIO（不是空 EOF），即 term-ime 死在打开设置面板的过程中。旧
   kind: evidence
   summary: "fuzz 断言探针 5 条: query-in-panel 与 paste-order 加入; CPR 探针在两个前序父提交上失败, 粘贴探针用输入变异证明可失败(短粘贴达不到旧的重排条件)"
   source: 2026-12-16 ccd3914
+  affects: [e2e-harness-contract]
+
+- time: 2026-12-16T08:04:57
+  kind: evidence
+  summary: "fuzz 断言探针 7 条: 数字越过候选页与 resize 保留组合加入; 两者都在 dc053d6^ 旧二进制上失败, 因历史中段不可构建而无法按单提交定位"
+  source: 2026-12-16 a61d263
   affects: [e2e-harness-contract]
