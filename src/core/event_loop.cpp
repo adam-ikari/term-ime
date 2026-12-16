@@ -3,7 +3,7 @@
 #include <unistd.h>
 #include <cstring>
 
-EventLoop::EventLoop() {
+EventLoop::EventLoop() : loop_{} {
     uv_loop_init(&loop_);
 }
 
