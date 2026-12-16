@@ -1,6 +1,6 @@
 # Brain Index
 
-_Auto-generated. Last updated 2026-12-16T00:14:52.717Z._
+_Auto-generated. Last updated 2026-12-16T00:16:11.214Z._
 
 - [branch-release-governance](pages/branch-release-governance.md) — category: decision | tags: [release, ci, branching] | 分支与发布的治理（2026-10-13 起生效）。
 - [candidate-bar-contract](pages/candidate-bar-contract.md) — category: decision | tags: [ui, candidates, rime, config] | ## 约束
@@ -31,6 +31,7 @@ _Auto-generated. Last updated 2026-12-16T00:14:52.717Z._
 - [parser-stream-state-contract](pages/parser-stream-state-contract.md) — category: concept | tags: [parser, utf8, csi, osc] | `Parser` 的输入是**任意切分的字节流**——PTY 的 read 边界与转义序列边界无关。
 - [passthrough-query-architecture](pages/passthrough-query-architecture.md) — category: decision | tags: [terminal, parser, architecture, query] | ## 现状（2026-12-16 起，取代 2026-09-17 的「全部透传」）
 - [pinyin-preedit-delimiters](pages/pinyin-preedit-delimiters.md) — category: decision | tags: [ime, rime, preedit, ui] | <current best understanding — replace this with the real content>
+- [project-status-2026-12-16](pages/project-status-2026-12-16.md) — category: project | tags: [status, summary, backlog] | ## 结论
 - [pty-outbound-write-queue](pages/pty-outbound-write-queue.md) — category: decision | tags: [pty, libuv, write, ime] | > 页面标题里的"永不丢弃"已被推翻（见时间线 reversal），当前结论以下面为准。
 - [release-binary-strip](pages/release-binary-strip.md) — category: decision | tags: [build, size, release] | 发布二进制**默认 strip**，实测 **5.4M → 4.2M（-22%）**。
 - [release-publish-flow](pages/release-publish-flow.md) — category: concept | tags: [release, ci] | 发布 = 打 tag 触发 CI 出包，GitHub Release 就是全部发布产物。
