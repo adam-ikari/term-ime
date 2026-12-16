@@ -157,30 +157,33 @@ class Session:
         time.sleep(0.6)
         self.read(0.5)
 
-    def bar_line(self) -> str:
+    def bar_line(self, pattern: str = r"\[拼\]") -> str:
         """The candidate bar's row as text (arrows included).
 
         Every bar write is "ESC[2K<row>", and the row is rewritten in place with
         no newline — so several frames land on ONE line when read raw, and the
         merged text shows candidates from different windows at once. Splitting
         on the erase-line sequence isolates a frame per chunk.
+
+        `pattern` selects the frame: the default full indicator, or just '拼'
+        for widths too narrow to keep the brackets.
         """
         text = self.read(0.8).decode("utf-8", "replace")
         frames = [OSC.sub("", ANSI.sub("", c)) for c in text.split("\x1b[2K")]
-        lines = [l for f in frames for l in f.splitlines() if re.search(r"\[拼\]", l)]
+        lines = [l for f in frames for l in f.splitlines() if re.search(pattern, l)]
         return lines[-1] if lines else ""
 
     def items(self, line: str):
         """The candidate texts the bar is showing, in display order."""
         return [m[1] for m in re.findall(r"(\d)\.(\S+)", line)]
 
-    def compose(self, pinyin) -> str:
+    def compose(self, pinyin, pattern: str = r"\[拼\]") -> str:
         self.send(b"\x1b")
         time.sleep(0.3)
         self.read(0.4)
         self.send(pinyin.encode())
         time.sleep(1.0)
-        return self.bar_line()
+        return self.bar_line(pattern)
 
     def close(self) -> None:
         try:
@@ -293,6 +296,20 @@ def main() -> int:
             moved = s.bar_line()
             check("%d列 next window fits" % wide, 0 < dwidth(moved) <= wide, "%d cols" % dwidth(moved))
             check("%d列 next window shows ‹" % wide, "‹" in moved, repr(compact(moved)))
+
+        # 6. Phone-width terminals. The hint slots may legitimately disappear
+        #    when there is no room for them, so only the two things that must
+        #    survive are asserted: the bar never exceeds the terminal, and the
+        #    mode indicator stays readable. Without this the width budget was
+        #    only ever checked at 46 and 120 columns.
+        for narrow in (30, 20, 10):
+            s.resize(narrow)
+            # 10 columns cannot keep "[拼]" -- the brackets are the first thing
+            # the width budget drops -- so match the bare glyph there.
+            pattern = r"\[拼\]" if narrow > 10 else "拼"
+            line = s.compose("nihao", pattern)
+            check("%d列 narrow bar fits" % narrow, 0 < dwidth(line) <= narrow, "%d cols" % dwidth(line))
+            check("%d列 narrow bar keeps the mode indicator" % narrow, "拼" in line, repr(line))
 
         s.send(b"\x1b")
         time.sleep(0.3)
