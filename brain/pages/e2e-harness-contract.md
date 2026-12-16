@@ -5,7 +5,7 @@ category: concept
 status: active
 tags: [testing, pty, harness]
 created: "2026-09-15T03:17:45"
-updated: "2026-12-16T08:04:57"
+updated: "2026-12-16T08:10:12"
 ---
 
 <!-- compiled_truth -->
@@ -462,4 +462,10 @@ EIO（不是空 EOF），即 term-ime 死在打开设置面板的过程中。旧
   kind: evidence
   summary: "fuzz 断言探针 7 条: 数字越过候选页与 resize 保留组合加入; 两者都在 dc053d6^ 旧二进制上失败, 因历史中段不可构建而无法按单提交定位"
   source: 2026-12-16 a61d263
+  affects: [e2e-harness-contract]
+
+- time: 2026-12-16T08:10:12
+  kind: evidence
+  summary: "TESTING.md 单元测试表按 --gtest_list_tests 校正 133->154; aarch64 交叉验证本机不可行(无 aarch64 gcc, 只有 binutils)"
+  source: 2026-12-16 15b2764
   affects: [e2e-harness-contract]
