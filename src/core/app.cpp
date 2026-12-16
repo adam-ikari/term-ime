@@ -545,7 +545,7 @@ App::KeyClaim App::handle_composing_key(uint8_t byte) {
         // draw re-syncs everything.
         if (candidate_page_signature(ime_->candidates()) != candidate_page_sig_) {
             candidate_window_ = 0;
-            auto committed = ime_->select(slot);
+            auto committed = ime_->select_page_head(slot);
             if (committed.empty())
                 return KeyClaim::Forward;
             queue_committed(committed);
@@ -555,7 +555,7 @@ App::KeyClaim App::handle_composing_key(uint8_t byte) {
             spdlog::debug("Candidate slot {} beyond the {} shown", slot + 1, candidate_slots_);
             return KeyClaim::Forward;
         }
-        auto committed = ime_->select(candidate_window_ + slot);
+        auto committed = ime_->select_page_head(candidate_window_ + slot);
         if (committed.empty())
             return KeyClaim::Forward;  // rime took nothing, so we did not use it
         queue_committed(committed);
@@ -563,7 +563,7 @@ App::KeyClaim App::handle_composing_key(uint8_t byte) {
     }
 
     if (ch == ' ') {
-        auto committed = ime_->select(static_cast<int>(candidate_window_));
+        auto committed = ime_->select_page_head(static_cast<int>(candidate_window_));
         if (committed.empty())
             return KeyClaim::Forward;
         queue_committed(committed);
@@ -581,7 +581,7 @@ App::KeyClaim App::handle_composing_key(uint8_t byte) {
         // must reach the shell untouched, or running commands in Chinese mode
         // would stop working. That is why this returns Forward rather than
         // committing unconditionally.
-        queue_committed(ime_->select(static_cast<int>(candidate_window_)));
+        queue_committed(ime_->select_page_head(static_cast<int>(candidate_window_)));
         // A commit can leave rime reporting Composing with an empty buffer;
         // without this the next Enter commits the stale context a second time.
         ime_->cancel();

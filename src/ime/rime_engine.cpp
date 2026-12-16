@@ -363,6 +363,35 @@ std::u32string RimeIme::select(int index) {
     return result;
 }
 
+std::u32string RimeIme::select_page_head(int index) {
+    // On the first page the selector and the menu agree, so the plain digit is
+    // already exact.
+    if (!paging().prev_page)
+        return select(index);
+
+    // Past the first page they disagree. Selector::NextPage moves the menu with
+    // Highlight(), which only moves selected_index inside the candidates that
+    // already existed -- so the digit is mapped against the OLD page while the
+    // bar shows a later one. Select() then misses, the selector reports
+    // kAccepted anyway, and the press is swallowed.
+    //
+    // Measured alternatives, all rejected: re-sending the digit only commits by
+    // accident and mis-commits in a warmed session; paging back to page 1 first
+    // commits the FIRST page's head while the bar shows another page; and
+    // pressing Page_Down once per shown page lands one candidate further than
+    // the bar (NextPage starts from selected_index + page_size, not from the
+    // page edge). A wrong commit is worse than a swallowed press.
+    //
+    // What is exact by measurement: Page_Down followed by Page_Up puts the
+    // selector back on the page it was showing, with selected_index re-synced
+    // to the shown head (verified: after down+up, digit 1 commits the page-1
+    // head in one press).
+    rime_->process_key(session_, 0xFF56, 0);  // XK_Page_Down
+    rime_->process_key(session_, 0xFF55, 0);  // XK_Page_Up
+
+    return select(index);
+}
+
 std::u32string RimeIme::take_commit() {
     if (!rime_ || !session_)
         return U"";

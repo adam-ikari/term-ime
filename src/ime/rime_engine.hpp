@@ -25,6 +25,7 @@ class RimeIme : public ImeEngine {
     std::vector<Candidate> candidates() const override;
     ImeMenuPaging paging() const override;
     std::u32string select(int index) override;
+    std::u32string select_page_head(int index) override;
     std::u32string take_commit() override;
     void backspace() override;
     void cancel() override;

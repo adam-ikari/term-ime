@@ -182,4 +182,29 @@ TEST_F(ImeEngineContract, PagingReportsReachablePagesWithoutMovingTheMenu) {
     EXPECT_EQ(engine_->state(), ImeState::Selecting);
     EXPECT_FALSE(engine_->buffer().empty());
 }
+
+TEST_F(ImeEngineContract, SelectPageHeadCommitsTheShownPageInOnePress) {
+    // Digit select commits in one press on page 1. On page 2 librime maps the
+    // digit against the selector's page, which paging never moved -- so the
+    // press used to be swallowed, leaving the composition open with the shown
+    // head highlighted; the next press committed it and a following Enter ran
+    // the committed text as a shell command. select_page_head() is the path the
+    // bar's digits, Space and Enter take.
+    engine_->set_mode(ImeMode::Chinese);
+    for (char c : std::string("nihao"))
+        ASSERT_TRUE(engine_->input(c));
+    ASSERT_FALSE(engine_->candidates().empty());
+
+    const std::u32string first_page_head = engine_->candidates().front().text;
+    engine_->page_down();
+    ASSERT_FALSE(engine_->candidates().empty()) << "page 2 is empty; nothing to select";
+    const std::u32string second_page_head = engine_->candidates().front().text;
+    ASSERT_NE(first_page_head, second_page_head) << "the two pages start with the same candidate";
+
+    const std::u32string committed = engine_->select_page_head(0);
+    EXPECT_EQ(committed.substr(0, second_page_head.size()), second_page_head)
+        << "one digit press must commit the candidate the page shows";
+    EXPECT_TRUE(engine_->buffer().empty() || engine_->state() == ImeState::Inactive)
+        << "a committed selection must not leave the composition open: buffer=" << engine_->buffer();
+}
 }  // namespace
