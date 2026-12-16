@@ -77,7 +77,8 @@ bool RimeIme::initialize() {
     }
 
     // Setup traits
-    RIME_STRUCT(RimeTraits, traits);
+    RimeTraits traits{};
+    RIME_STRUCT_INIT(RimeTraits, traits);
 
     // Determine shared data directory. Order matters: the data sitting next to
     // this binary (tarball, Homebrew Cellar, or the build tree) is the data this
@@ -235,7 +236,8 @@ ImeState RimeIme::state() const {
     if (!rime_ || !session_)
         return ImeState::Inactive;
 
-    RIME_STRUCT(RimeContext, context);
+    RimeContext context{};
+    RIME_STRUCT_INIT(RimeContext, context);
     if (rime_->get_context(session_, &context)) {
         bool has_composition = context.composition.length > 0;
         bool has_candidates = context.menu.num_candidates > 0;
@@ -271,7 +273,8 @@ std::string RimeIme::buffer() const {
     if (!rime_ || !session_)
         return "";
 
-    RIME_STRUCT(RimeContext, context);
+    RimeContext context{};
+    RIME_STRUCT_INIT(RimeContext, context);
     if (!rime_->get_context(session_, &context))
         return "";
     const char* preedit = context.composition.preedit;
@@ -297,7 +300,8 @@ std::vector<Candidate> RimeIme::candidates() const {
     if (!rime_ || !session_)
         return result;
 
-    RIME_STRUCT(RimeContext, context);
+    RimeContext context{};
+    RIME_STRUCT_INIT(RimeContext, context);
     if (rime_->get_context(session_, &context)) {
         for (int i = 0; i < context.menu.num_candidates; ++i) {
             Candidate cand;
@@ -321,7 +325,8 @@ ImeMenuPaging RimeIme::paging() const {
     if (!rime_ || !session_)
         return info;
 
-    RIME_STRUCT(RimeContext, context);
+    RimeContext context{};
+    RIME_STRUCT_INIT(RimeContext, context);
     if (rime_->get_context(session_, &context)) {
         // Only meaningful with a menu up: with no candidates rime reports a
         // single empty page, and the bar draws no arrows anyway.
@@ -362,7 +367,8 @@ std::u32string RimeIme::take_commit() {
     if (!rime_ || !session_)
         return U"";
 
-    RIME_STRUCT(RimeCommit, commit);
+    RimeCommit commit{};
+    RIME_STRUCT_INIT(RimeCommit, commit);
     if (!rime_->get_commit(session_, &commit))
         return U"";
 
