@@ -34,6 +34,7 @@ flaked=()
 
 for suite in \
   test_settings_panel_e2e \
+  test_settings_keys_e2e \
   test_settings_e2e \
   test_input_language \
   test_e2e \
