@@ -5,7 +5,7 @@ category: decision
 status: active
 tags: [input, escape, state-machine, app]
 created: "2026-12-11T08:44:52"
-updated: "2026-12-16T03:57:39"
+updated: "2026-12-16T17:14:38"
 ---
 
 <!-- compiled_truth -->
@@ -34,13 +34,16 @@ updated: "2026-12-16T03:57:39"
 - 定时器只能有一个：重新布防前先清掉旧的（`be2c186`）。否则面板已把 ESC
   当取消键消费之后，旧定时器仍会触发，把一个陈旧 ESC 注入 shell 正在编辑的行
   （现象：命令首字节丢失，`secho: not found`）。
+- 面板分支里 Ctrl+A chord 的第二个字节只能处理一次：chord 关闭面板后循环下标
+  必须越过它（`64e6629`），否则 `s` 被主循环当普通按键再处理，shell 行同样变成
+  `secho ...`。这与孤儿 ESC 定时器是同一现象的两个来源，别只查一个。
 
 ## 已知残留（测试侧）
 
-`test_settings_panel_e2e` 的 ESC 关闭 + 探测命令仍偶发首字节丢失：这需要
-ESC 恰好在一次 read 批次的末尾、且与探测行分属两批。e2e 在负载下仍偶发
-（全量运行中表现为 flaked-recovered）；修法是探测行自带容错或应用侧把
-「面板关闭时的 ESC」直接标记为已处理，不做定时器消歧。
+无。旧的「ESC 关闭 + 探测命令偶发首字节丢失」记录写于 `cadded4` 之前，之后不可
+复现：24 忙循环下连跑 8 次全过（cadded4 提交信息），2026-12-16 再压测 6/6 全过，
+同日全量 e2e 0 failed、0 flaked。若再出现，先看日志里的 poll 停止原因与 child
+退出码，不要先假定是 ESC 定时器。
 
 
 ## Timeline
@@ -67,4 +70,16 @@ ESC 恰好在一次 read 批次的末尾、且与探测行分属两批。e2e 在
   kind: evidence
   summary: "e2e 负载复现: stale ESC timer 使 shell 行首字节丢失; be2c186 清旧定时器"
   source: 2026-12-16
+  affects: [input-processor-lone-esc]
+
+- time: 2026-12-16T17:14:38
+  kind: decision
+  summary: "ESC 关闭面板的 e2e 残留已不可复现（压载 6/6、全量 e2e 0 flaked）；补记 chord 字节二次处理是 secho 的第二个来源"
+  source: "2026-12-16 压测与全量 e2e"
+  affects: [input-processor-lone-esc]
+
+- time: 2026-12-16T17:14:38
+  kind: decision
+  summary: "确认测试侧残留已消失：cadded4 后压载 8/8，本轮 24 忙循环 6/6，全量 e2e 0 flaked；记录 chord 字节二次处理为 secho 的第二来源"
+  source: "2026-12-16 压测与全量 e2e"
   affects: [input-processor-lone-esc]
