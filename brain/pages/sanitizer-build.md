@@ -5,7 +5,7 @@ category: decision
 status: active
 tags: [ci, testing, asan, ubsan, cmake]
 created: "2026-12-11T14:23:24"
-updated: "2026-12-11T14:23:58"
+updated: "2026-12-16T18:00:06"
 ---
 
 <!-- compiled_truth -->
@@ -22,11 +22,12 @@ UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1
 
 - **UBSan 必须 `-fno-sanitize=vptr`**：vendored leveldb 没有该检查所需的 RTTI，librime 的 `level_db.cc.o` 会引用 `typeinfo for leveldb::DB`，测试二进制链接失败。`CMakeLists.txt` 的 UBSAN 分支已带上。
 - **开了 sanitizer 就不能 `-static`**：链接器报 `cannot specify -static with -fsanitize=address`。`CMakeLists.txt` 在 `ENABLE_ASAN`/`ENABLE_UBSAN` 时只保留 `--gc-sections`；发布构建仍是全静态单文件。
-- **Debug 而非 Release**：Release 的自定义 `-Os … -flto` 与 sanitizer 叠加只会让链接更慢、栈信息更差。Debug 下 142 项 ctest 本地约 5 分钟（12 核）。
+- **Debug 而非 Release**：Release 的自定义 `-Os … -flto` 与 sanitizer 叠加只会让链接更慢、栈信息更差。Debug 下本地 ctest 约 2–5 分钟（12 核）。
 
-## 证据（2026-12-11）
+## 证据
 
-本地 Debug + ASan + UBSan（含泄漏检测）：142/142 通过，无泄漏报告；同一套测试在 Release 下也 142/142。`vptr` 关闭前链接失败的确切符号是 `undefined reference to typeinfo for leveldb::DB`。
+- 2026-12-11：本地 Debug + ASan + UBSan（含泄漏检测）142/142 通过，无泄漏报告；同一套测试在 Release 下也 142/142。`vptr` 关闭前链接失败的确切符号是 `undefined reference to typeinfo for leveldb::DB`。
+- 2026-12-16：同一 `build-asan` 重建后 158/158 通过（含新增的 InputProcessor / fuzz 回归用例），无泄漏、无 UB 报告；`ImeEngineContract.*` 单条约 2 分钟是 ASan 下的正常开销。
 
 
 ## Timeline
@@ -47,4 +48,10 @@ UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1
   kind: decision
   summary: "修正 Release 说明里的乱码"
   source: "2026-12-11 未完成功能轮（修正一个乱码字符）"
+  affects: [sanitizer-build]
+
+- time: 2026-12-16T18:00:06
+  kind: decision
+  summary: "ASan+UBSan 复跑 158/158 通过（2026-12-16），无泄漏/UB 报告"
+  source: "2026-12-16 build-asan 全量 ctest"
   affects: [sanitizer-build]
