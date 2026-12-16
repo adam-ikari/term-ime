@@ -678,7 +678,12 @@ void App::on_keyboard_data(const char* data, size_t len) {
                     // chord belongs to App, so it is dispatched here instead.
                     handle_app_chord(static_cast<char>(input_result.data[1]));
                     if (!settings_state_.visible)
-                        break;
+                        // The chord's second byte was consumed by
+                        // handle_app_chord. Continue so the for-loop increment
+                        // runs: `start` below then points past that byte.
+                        // Breaking here left start at the chord byte and the
+                        // main loop re-fed 's' to the shell ("secho ...").
+                        continue;
                 } else {
                     // Forward other keys as individual bytes
                     for (uint8_t b : input_result.data) {

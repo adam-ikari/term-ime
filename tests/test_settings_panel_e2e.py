@@ -380,6 +380,26 @@ def test_settings_panel():
               f"config persisted: {persisted}")
         results.append(("Close settings", closed))
 
+        # Test 8: Closing the panel with the Ctrl+A S chord must not leak the
+        # chord's second byte into the shell line. The panel branch stops at
+        # the chord byte when the panel closes, and the main loop used to
+        # resume AT that byte and forward 's' to the shell -- the probe then ran
+        # as "secho ...". Chord and probe go in one write so the batch is not
+        # split; the panel is known open from the poll above.
+        print("\n[Test 8] Close settings (Ctrl+A S) leaves no stray byte")
+        drain(master_fd)
+        send(master_fd, b"\x01s")
+        ok_open, _ = poll_until(master_fd, b"", r'Close', timeout=5.0)
+        drain(master_fd)
+        send(master_fd, b"\x01secho CHORDVIEW$((6*7))\r")
+        ok, buf = poll_until(master_fd, b"", r'CHORDVIEW42\r', timeout=10.0)
+        screen = clean_ansi(buf.decode('utf-8', errors='replace'))
+        leaked = bool(re.search(r'secho CHORDVIEW|sCHORDVIEW', screen))
+        chord_clean = ok_open and ok and not leaked
+        print(f"  panel reopened: {bool(ok_open)}, shell answer: {ok}, "
+              f"leaked 's': {leaked}")
+        results.append(("Close via chord", chord_clean))
+
         # Summary
         print("\n" + "=" * 60)
         print("RESULTS SUMMARY")
