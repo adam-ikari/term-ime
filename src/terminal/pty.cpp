@@ -227,5 +227,6 @@ void Pty::resize(int rows, int cols) {
     struct winsize ws {};
     ws.ws_row = clamp(rows, "rows");
     ws.ws_col = clamp(cols, "cols");
-    ioctl(master_fd_, TIOCSWINSZ, &ws);
+    if (ioctl(master_fd_, TIOCSWINSZ, &ws) < 0)
+        spdlog::warn("pty resize: TIOCSWINSZ {}x{} failed: {}", ws.ws_row, ws.ws_col, std::strerror(errno));
 }
