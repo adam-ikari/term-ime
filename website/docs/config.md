@@ -28,8 +28,8 @@ sidebar_position: 3
 | 字段 | 类型 | 默认值 | 说明 |
 |------|------|--------|------|
 | `languages` | array | `[{zh-Hans}]` | 可用语言列表。每项必须有 `id` 与 `schema`（rime 输入方案），缺任一项的条目会被忽略并记一条日志；`enabled` 默认 true |
-| `active_language` | string | `zh-Hans` | 当前激活的语言 |
-| `ui_language` | string | `zh-CN` | 界面显示语言 |
+| `active_language` | string | `zh-Hans` | 当前激活的语言，必须是 `languages` 里的 `id`；找不到或该项未启用时退回第一个启用的语言 |
+| `ui_language` | string | `zh-CN` | 界面显示语言：`zh-CN` / `zh-Hans` 为简体中文，`en` 为 English；其他值按 English 显示 |
 | `max_candidates` | int | `9` | 每页候选词数量上限(1-9,越界自动钳制) |
 | `show_mode_indicator` | bool | `true` | 状态栏是否显示 `[拼]`/`[EN]` 模式指示；关掉后腾出的列归候选词 |
 | `candidate_bar_position` | string | `bottom` | 候选/状态栏位置：`bottom`（最后一行）或 `top`（第一行，shell 区随之下移一行） |
