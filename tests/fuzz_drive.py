@@ -427,6 +427,18 @@ EXPECT_CASES = {
         # discriminating part.
         "9.利",
     ),
+    # Closing the panel with the Ctrl+A S chord consumes the chord's second
+    # byte; it must not be re-processed as a literal 's', which ran the probe
+    # as "secho ...". The expected text is the shell's ANSWER, not the echoed
+    # command line (the echo contains the expression, not its value), so a
+    # leaked 's' cannot satisfy it. Mutation: fails on the build before 64e6629.
+    "panel-chord-close": (
+        [ms.CtrlA(next="s", other_byte=115),
+         ms.Wait(ms=700),
+         ms.CtrlA(next="s", other_byte=115),
+         ms.Printable("echo CHORD$((6*7))"), ms.Enter(), ms.Wait(ms=500)],
+        "CHORD42",
+    ),
 }
 
 
