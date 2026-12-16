@@ -359,6 +359,33 @@ EXPECT_CASES = {
         # time writer could reorder, so an exact run is the discriminator.
         "41" * 64 + "4243444546" + "47" * 64,
     ),
+    # A digit the IME has no slot for is not a selection: in Chinese mode
+    # "[7" opens the bracket menu (4 entries), so "9" must reach the shell --
+    # it used to vanish. Observed by letting the shell execute the line.
+    # Mutation: fails on the dc053d6^ build (before the width-aware candidate
+    # window). No single later commit claims this fix, so the mutation is
+    # pinned to an old binary rather than to the exact change.
+    "digit-past-page": (
+        [ms.CtrlA(next="space", other_byte=95),
+         ms.Printable("[7"), ms.Wait(ms=800),
+         ms.Printable("9"), ms.Wait(ms=600),
+         ms.Byte(0x1b), ms.Wait(ms=400),
+         ms.Enter(), ms.Wait(ms=600)],
+        "79: not found",
+    ),
+    # A resize while composing must not reset the IME: the composition (its
+    # preedit and its candidate page) survives the geometry change.
+    "resize-keeps-composition": (
+        [ms.CtrlA(next="space", other_byte=95),
+         ms.Printable("shijie"), ms.Wait(ms=900),
+         ms.Resize(rows=30, cols=46), ms.Wait(ms=600),
+         # Back to a wider page: the pre-width code showed 5 candidates here
+         # (it kept the width it read when the bar was first drawn), the
+         # current code shows the full page -- the 9th is the discriminator.
+         # Mutation: fails on the dc053d6^ build, passes on the current one.
+         ms.Resize(rows=30, cols=200), ms.Wait(ms=600)],
+        "9.四节",
+    ),
     "torn-sequence": (
         [ms.CtrlA(next="space", other_byte=95),
          ms.Printable("ni"),
