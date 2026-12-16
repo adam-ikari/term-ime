@@ -329,18 +329,26 @@ void Parser::handle_csi(char c) {
         screen_.erase_line(parse_param(csi_params_, 0), pen_);
         break;
     case 'r': {  // Set scrolling region (DECSTBM): top;bottom, 1-based
-        // A region of less than two rows is ignored and the old one stays.
         // parse_param() rejects a multi-field string, so split first.
         const size_t sep = csi_params_.find(';');
         const std::string top_field = csi_params_.substr(0, sep);
         const std::string bottom_field = sep == std::string::npos ? "" : csi_params_.substr(sep + 1);
-        const int top = parse_param(top_field, 1) - 1;
-        const int bottom = parse_param(bottom_field, screen_.rows()) - 1;
-        // DECSTBM homes the cursor; a full-screen reset (both parameters
-        // missing) is how a child reclaims the whole area.
-        screen_.set_scroll_region(top, bottom);
-        screen_.move_cursor(0, 0);
-        wrap_pending_ = false;
+        // DECSTBM reads 0 as "use the default" (top 1, bottom = rows), unlike
+        // the cursor sequences where parse_param's default already covers it.
+        int top = parse_param(top_field, 1);
+        int bottom = parse_param(bottom_field, screen_.rows());
+        if (top == 0)
+            top = 1;
+        if (bottom == 0)
+            bottom = screen_.rows();
+        // A region of less than two rows is ignored by real terminals -- the
+        // old margins AND the cursor stay put. set_scroll_region() refuses it
+        // too, but it cannot undo a cursor home, so check before moving.
+        if (top < bottom) {
+            screen_.set_scroll_region(top - 1, bottom - 1);
+            screen_.move_cursor(0, 0);
+            wrap_pending_ = false;
+        }
         break;
     }
     case 'n': {  // DSR: device status report

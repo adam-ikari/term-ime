@@ -891,6 +891,30 @@ TEST_F(Utf8Test, ResetScrollRegionRestoresFullScreen) {
     EXPECT_EQ(screen.scroll_bottom(), 3);
 }
 
+TEST_F(Utf8Test, ZeroScrollRegionParametersMeanDefaults) {
+    Screen screen(4, 6);
+    Parser parser(screen);
+    feed(parser, "\x1b[2;3r");
+    feed(parser, "\x1b[3;4H");   // cursor row 2, col 3
+    feed(parser, "\x1b[0;0r");   // 0 reads as the default, not as row 0
+    EXPECT_EQ(screen.scroll_top(), 0);
+    EXPECT_EQ(screen.scroll_bottom(), 3);
+    EXPECT_EQ(screen.cursor_row(), 0);  // an applied DECSTBM homes
+    EXPECT_EQ(screen.cursor_col(), 0);
+}
+
+TEST_F(Utf8Test, InvalidScrollRegionLeavesMarginsAndCursorAlone) {
+    Screen screen(4, 6);
+    Parser parser(screen);
+    feed(parser, "\x1b[2;4r");  // region rows 1..3
+    feed(parser, "\x1b[3;3H");  // cursor row 2, col 2
+    feed(parser, "\x1b[4;2r");  // top >= bottom: a real terminal ignores it whole
+    EXPECT_EQ(screen.scroll_top(), 1);
+    EXPECT_EQ(screen.scroll_bottom(), 3);
+    EXPECT_EQ(screen.cursor_row(), 2);
+    EXPECT_EQ(screen.cursor_col(), 2);
+}
+
 TEST_F(Utf8Test, ShrinkingClampsScrollRegion) {
     Screen screen(4, 6);
     Parser parser(screen);
