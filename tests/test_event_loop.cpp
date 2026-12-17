@@ -2,6 +2,7 @@
 #include <gtest/gtest.h>
 #include <spdlog/spdlog.h>
 #include <csignal>
+#include <cstdio>
 #include <unistd.h>
 
 // Registering a watcher can fail, and every failure here is one the app would
@@ -42,7 +43,25 @@ TEST_F(EventLoopWatchTest, FirstWatchSucceedsAndDuplicateIsRefused) {
 TEST_F(EventLoopWatchTest, UnusableFdIsRefusedRatherThanSilentlyIgnored) {
     EventLoop loop;
     EXPECT_FALSE(loop.watch_fd(-1, noop_io));
-    EXPECT_TRUE(loop.watch_fd(STDERR_FILENO, noop_io, /*readable=*/false));
+
+    // A regular file cannot be polled on Linux (epoll refuses it with EPERM),
+    // so it is the real "unusable fd" case: watch_fd must say no instead of
+    // pretending the events will arrive.
+    FILE* file = tmpfile();
+    ASSERT_NE(file, nullptr);
+    EXPECT_FALSE(loop.watch_fd(fileno(file), noop_io, /*readable=*/false));
+    fclose(file);
+
+    // A pipe end is the usable case. This used to be STDERR_FILENO, which is
+    // only pollable when stderr is a pipe or a terminal: redirecting the test
+    // output to a file (`ctest > log 2>&1`, the ASan run) turned stderr into a
+    // regular file and the test failed for the environment, not the code.
+    int fds[2];
+    ASSERT_EQ(pipe(fds), 0);
+    EXPECT_TRUE(loop.watch_fd(fds[0], noop_io));
+    loop.unwatch_fd(fds[0]);
+    close(fds[0]);
+    close(fds[1]);
 }
 
 TEST_F(EventLoopWatchTest, SignalWatchRefusesSecondRegistration) {
