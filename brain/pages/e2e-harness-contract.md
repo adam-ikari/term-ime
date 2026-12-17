@@ -5,7 +5,7 @@ category: concept
 status: active
 tags: [testing, pty, harness]
 created: "2026-09-15T03:17:45"
-updated: "2026-12-16T08:10:12"
+updated: "2026-12-17T16:59:55"
 ---
 
 <!-- compiled_truth -->
@@ -468,4 +468,10 @@ EIO（不是空 EOF），即 term-ime 死在打开设置面板的过程中。旧
   kind: evidence
   summary: "TESTING.md 单元测试表按 --gtest_list_tests 校正 133->154; aarch64 交叉验证本机不可行(无 aarch64 gcc, 只有 binutils)"
   source: 2026-12-16 15b2764
+  affects: [e2e-harness-contract]
+
+- time: 2026-12-17T16:59:55
+  kind: evidence
+  summary: "测试不要拿进程环境当可用 fd：STDERR_FILENO 在输出重定向到文件时是普通文件，epoll 拒绝（uv_poll_start 返回 EPERM），EventLoopWatchTest 因此随调用方式红/绿。改用管道，并把普通文件断言为拒绝（1e4061a）"
+  source: 1e4061a
   affects: [e2e-harness-contract]
