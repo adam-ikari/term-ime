@@ -44,8 +44,9 @@ void Parser::feed(const uint8_t* data, size_t len) {
         // A high byte only carries text while the machine is in Normal state.
         // Inside an escape sequence it aborts a CSI (not a parameter byte) or is
         // the body of an OSC/DCS string -- a CJK window title (`ESC]0;中文 BEL`)
-        // is the common case -- and must never reach the grid.
-        if (byte < 0x80 || state_ != State::Normal) {
+        // is the common case -- and must never reach the grid. 0x9B is the one
+        // high byte that is a control, not text: the 8-bit form of CSI.
+        if (byte < 0x80 || byte == 0x9b || state_ != State::Normal) {
             handle_char(static_cast<char>(byte));
             ++pos;
             continue;
@@ -130,6 +131,15 @@ void Parser::handle_char(char c) {
     case State::Normal:
         if (c == '\x1b') {
             state_ = State::Escape;
+        } else if (static_cast<unsigned char>(c) == 0x9b) {
+            // 8-bit C1 CSI: the single-byte form of "ESC [". A child using a
+            // C1-capable terminfo entry sends this instead of ESC[, and it must
+            // enter the same CSI state -- otherwise it falls through to
+            // emit_char(), where it is an invalid lead byte replaced by U+FFFD.
+            state_ = State::CSI;
+            csi_params_.clear();
+            csi_private_ = false;
+            csi_intermediate_ = false;
         } else if (c == '\r') {
             wrap_pending_ = false;
             screen_.move_cursor(screen_.cursor_row(), 0);
@@ -226,7 +236,9 @@ void Parser::handle_csi(char c) {
     unsigned char byte = static_cast<unsigned char>(c);
     if (byte >= 0x30 && byte <= 0x3F) {
         // Parameter bytes, including the private prefixes '?', '>', '!', '<'.
-        if (std::isdigit(byte) || c == ';') {
+        // Cast: std::isdigit takes an int and is only defined for EOF or an
+        // unsigned-char value -- a negative one is undefined behaviour.
+        if (std::isdigit(static_cast<unsigned char>(byte)) || c == ';') {
             // Cap the buffer: a hostile/huge CSI must not grow memory
             // unboundedly; once over the cap the tail is dropped.
             if (csi_params_.size() < 4096)

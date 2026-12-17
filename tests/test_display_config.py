@@ -197,6 +197,34 @@ def run_sgr_redraw_case():
         s.close()
 
 
+def run_reverse_redraw_case():
+    """Reverse video survives into the shadow-screen repaint.
+
+    SGR 7 is parsed into the Cell (Pen::reverse), but sgr_for() had no branch
+    for it: any repaint of the row silently dropped the attribute. The child
+    prints with ESC[7m, the settings overlay is opened and closed (which
+    re-emits the row from the Screen model), and the repaint must carry 7 --
+    next to the default colors, 7;37;40.
+    """
+    s = Session({})
+    try:
+        ok, _ = s.wait_for(rb"\^A")
+        check("reverse: ready", ok)
+        s.read(0.3)  # drop the startup frame
+        s.send(b"printf '\\033[7mREV\\033[0m'\r")
+        time.sleep(0.8)
+        s.read(0.5)  # drain the child's own SGR: only the repaint is inspected
+        s.send(b"\x01s")
+        ok, _ = s.wait_for("界面语言".encode(), seconds=10.0)
+        check("reverse: panel open", ok)
+        s.send(b"\x1b")
+        time.sleep(0.8)
+        out = s.read(1.0)
+        check("reverse: repaint keeps reverse video", b"7;37;40mREV" in out)
+    finally:
+        s.close()
+
+
 def run_chord_close_case():
     """Ctrl+A S must toggle the panel, not move its focus.
 
@@ -326,6 +354,7 @@ def main():
 
     run_alt_screen_case()
     run_sgr_redraw_case()
+    run_reverse_redraw_case()
     run_chord_close_case()
     run_query_case()
     run_query_during_settings_case()

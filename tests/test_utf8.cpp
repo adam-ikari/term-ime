@@ -244,6 +244,23 @@ TEST_F(Utf8Test, ParserWrapsInsteadOfSplittingWideChar) {
     EXPECT_EQ(screen.get(1, 0).ch, U'中');
 }
 
+// 8-bit C1 CSI (0x9B) is what a UTF-8 terminal sends as "ESC [": a child that
+// emits C1 instead of ESC[ (some ncurses terminfo entries use single-byte
+// sequences) must still get cursor moves and SGR applied, not printed as U+FFFD
+// garbage. Same for C1 DSR etc. through the shared CSI path.
+TEST_F(Utf8Test, ParserAcceptsC1Csi) {
+    Screen screen(4, 10);
+    Parser parser(screen);
+    feed(parser, "abc");
+    feed(parser, "\x9b" "2;3H");  // C1 CSI 2;3H = cursor to row 2, col 3
+    feed(parser, "X");
+    EXPECT_EQ(row_text(screen, 1), "  X       ");
+    feed(parser, "\x9b" "31m");  // C1 CSI 31m = red fg
+    feed(parser, "R");
+    EXPECT_EQ(screen.get(1, 3).ch, U'R');
+    EXPECT_EQ(screen.get(1, 3).fg, 1);
+}
+
 TEST_F(Utf8Test, ParserWrapAtBottomScrolls) {
     Screen screen(2, 3);
     Parser parser(screen);
