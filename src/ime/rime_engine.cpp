@@ -325,7 +325,33 @@ std::u32string RimeIme::select(int index) {
         return U"";
     char key = (index == 9) ? '0' : static_cast<char>('1' + index);
     rime_->process_key(session_, key, 0);
+    return finish_selection();
+}
 
+std::u32string RimeIme::select_page_head(int index) {
+    // On the first page the selector and the menu agree, so the plain digit is
+    // already exact.
+    if (!paging().prev_page)
+        return select(index);
+
+    if (!rime_ || !session_ || index < 0 || index > 9)
+        return U"";
+
+    // Past the first page, take the candidate by its position on the page the
+    // bar is showing: select_candidate_on_current_page resolves `index` against
+    // selected_index's page, which is exactly the page get_context() renders.
+    // The digit key cannot do this itself only when selected_index and the
+    // rendered page disagree; going through the page-aware API keeps them
+    // together instead of paging around to resync. The old Page_Down+Page_Up
+    // round-trip mis-committed on the LAST page: Page_Down there is a no-op and
+    // Page_Up then walks back one page, so the press took the previous page's
+    // candidate while the bar showed the last page's.
+    if (!rime_->select_candidate_on_current_page(session_, static_cast<size_t>(index)))
+        return U"";
+    return finish_selection();
+}
+
+std::u32string RimeIme::finish_selection() {
     // Get committed text
     std::u32string result = take_commit();
 
@@ -335,35 +361,6 @@ std::u32string RimeIme::select(int index) {
         rime_->clear_composition(session_);
     }
     return result;
-}
-
-std::u32string RimeIme::select_page_head(int index) {
-    // On the first page the selector and the menu agree, so the plain digit is
-    // already exact.
-    if (!paging().prev_page)
-        return select(index);
-
-    // Past the first page they disagree. Selector::NextPage moves the menu with
-    // Highlight(), which only moves selected_index inside the candidates that
-    // already existed -- so the digit is mapped against the OLD page while the
-    // bar shows a later one. Select() then misses, the selector reports
-    // kAccepted anyway, and the press is swallowed.
-    //
-    // Measured alternatives, all rejected: re-sending the digit only commits by
-    // accident and mis-commits in a warmed session; paging back to page 1 first
-    // commits the FIRST page's head while the bar shows another page; and
-    // pressing Page_Down once per shown page lands one candidate further than
-    // the bar (NextPage starts from selected_index + page_size, not from the
-    // page edge). A wrong commit is worse than a swallowed press.
-    //
-    // What is exact by measurement: Page_Down followed by Page_Up puts the
-    // selector back on the page it was showing, with selected_index re-synced
-    // to the shown head (verified: after down+up, digit 1 commits the page-1
-    // head in one press).
-    rime_->process_key(session_, 0xFF56, 0);  // XK_Page_Down
-    rime_->process_key(session_, 0xFF55, 0);  // XK_Page_Up
-
-    return select(index);
 }
 
 std::u32string RimeIme::take_commit() {

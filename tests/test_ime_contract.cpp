@@ -2,6 +2,7 @@
 
 #include "ime/engine.hpp"
 #include "ime/rime_engine.hpp"
+#include "util/utf8.hpp"
 
 #include <cstdlib>
 #include <unistd.h>
@@ -28,6 +29,21 @@
 //     paging would move the page under the user)
 
 namespace {
+
+std::u32string utf8_to_utf32(const std::string& s) {
+    std::u32string out;
+    size_t pos = 0;
+    while (pos < s.size())
+        out.push_back(utf8::decode(reinterpret_cast<const uint8_t*>(s.data()), s.size(), pos));
+    return out;
+}
+
+std::string to_utf8(const std::u32string& s) {
+    std::string out;
+    for (char32_t ch : s)
+        out += utf8::encode(ch);
+    return out;
+}
 
 // Each fixture gets its own HOME so librime deploys into a clean user dir and
 // one test's dictionary cannot satisfy another's.
@@ -183,28 +199,33 @@ TEST_F(ImeEngineContract, PagingReportsReachablePagesWithoutMovingTheMenu) {
     EXPECT_FALSE(engine_->buffer().empty());
 }
 
-TEST_F(ImeEngineContract, SelectPageHeadCommitsTheShownPageInOnePress) {
-    // Digit select commits in one press on page 1. On page 2 librime maps the
-    // digit against the selector's page, which paging never moved -- so the
-    // press used to be swallowed, leaving the composition open with the shown
-    // head highlighted; the next press committed it and a following Enter ran
-    // the committed text as a shell command. select_page_head() is the path the
-    // bar's digits, Space and Enter take.
+TEST_F(ImeEngineContract, SelectPageHeadTakesTheShownPageInOnePress) {
+    // One press on a later page must take the candidate the bar shows.
+    // select_page_head() is the path the bar's digits, Space and Enter take.
+    //
+    // "Taken" is not "composition closed": the shown head can be a PARTIAL
+    // candidate (one syllable of the input), and then the composition stays
+    // open with the rest of the input by design. What is always observable is
+    // which candidate was taken -- it becomes the prefix of the commit or of
+    // the preedit -- so that is the assertion.
+    //
+    // Walked to the LAST page on purpose: the previous implementation
+    // resynchronised with Page_Down+Page_Up, and on the last page Page_Down is
+    // a no-op while Page_Up steps back one page, so the press took the
+    // previous page's candidate while the bar showed the last page's.
     engine_->set_mode(ImeMode::Chinese);
     for (char c : std::string("nihao"))
         ASSERT_TRUE(engine_->input(c));
+    while (engine_->paging().next_page)
+        engine_->page_down();
+    ASSERT_TRUE(engine_->paging().prev_page) << "expected to end on a later page";
     ASSERT_FALSE(engine_->candidates().empty());
-
-    const std::u32string first_page_head = engine_->candidates().front().text;
-    engine_->page_down();
-    ASSERT_FALSE(engine_->candidates().empty()) << "page 2 is empty; nothing to select";
-    const std::u32string second_page_head = engine_->candidates().front().text;
-    ASSERT_NE(first_page_head, second_page_head) << "the two pages start with the same candidate";
+    const std::u32string shown_head = engine_->candidates().front().text;
 
     const std::u32string committed = engine_->select_page_head(0);
-    EXPECT_EQ(committed.substr(0, second_page_head.size()), second_page_head)
-        << "one digit press must commit the candidate the page shows";
-    EXPECT_TRUE(engine_->buffer().empty() || engine_->state() == ImeState::Inactive)
-        << "a committed selection must not leave the composition open: buffer=" << engine_->buffer();
+    const std::u32string preedit = utf8_to_utf32(engine_->buffer());
+    EXPECT_TRUE(committed.rfind(shown_head, 0) == 0 || preedit.rfind(shown_head, 0) == 0)
+        << "the press took a candidate the bar was not showing; shown head=" << to_utf8(shown_head)
+        << " committed=" << to_utf8(committed) << " preedit=" << to_utf8(preedit);
 }
 }  // namespace

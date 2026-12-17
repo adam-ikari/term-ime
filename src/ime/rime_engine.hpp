@@ -82,6 +82,9 @@ class RimeIme : public ImeEngine {
 
     void update_state();
     std::u32string utf8_to_utf32(const std::string& utf8) const;
+    // Shared tail of select()/select_page_head(): drain the commit and close a
+    // composition rime left open with an empty buffer.
+    std::u32string finish_selection();
 
     // rime rebuilds the preedit for every page from THAT page's highlighted
     // candidate, so a page of single-character candidates carries no spelling of
