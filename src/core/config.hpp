@@ -1,21 +1,11 @@
 #pragma once
 
+#include "ime/language_config.hpp"
 #include <string>
 #include <vector>
 #include <nlohmann/json.hpp>
 
 using json = nlohmann::json;
-
-// Language configuration for multi-language support
-struct LanguageConfig {
-    std::string id;       // Language identifier (zh-CN, ja, ko, etc.)
-    std::string name;     // Display name
-    std::string schema;   // librime schema id
-    bool enabled = true;  // Whether this language is enabled
-
-    json to_json() const;
-    static LanguageConfig from_json(const json& j);
-};
 
 struct AppConfig {
     // Shell settings. An absent or empty "shell" in config.json inherits the

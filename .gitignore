@@ -20,6 +20,7 @@ term-ime-event
 # IDE
 .vscode/
 .idea/
+.qoder/
 *.swp
 *.swo
 

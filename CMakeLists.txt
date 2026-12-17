@@ -182,9 +182,9 @@ target_compile_definitions(utf8proc PRIVATE UTF8PROC_STATIC)
 add_library(term-ime-lib STATIC
     src/ime/engine.cpp
     src/ime/rime_engine.cpp
+    src/ime/rime_data.cpp
     src/ime/language.cpp
     src/util/utf8.cpp
-    src/util/logger.cpp
     src/util/i18n.cpp
 )
 
@@ -225,6 +225,7 @@ add_library(term-terminal STATIC
     src/ui/jsx.cpp
     src/ui/components.cpp
     src/ui/settings.cpp
+    src/util/logger.cpp
 )
 
 target_include_directories(term-terminal

@@ -1,6 +1,6 @@
 #pragma once
 
-#include "core/config.hpp"
+#include "language_config.hpp"
 #include <string>
 #include <vector>
 #include <functional>
@@ -12,8 +12,10 @@ class LanguageManager {
 
     LanguageManager() = default;
 
-    // Load languages from config
-    void load(const AppConfig& config);
+    // Load languages and pick the active one (by id, falling back to the
+    // first enabled entry). Takes the two fields it needs rather than the
+    // frontend's AppConfig, so the engine layer stands alone.
+    void load(const std::vector<LanguageConfig>& languages, const std::string& active_language);
 
     // Switch to a specific language by id
     bool switch_language(const std::string& lang_id);

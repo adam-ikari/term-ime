@@ -68,20 +68,6 @@ std::vector<std::string> string_array_or(const json& j, const char* key, const s
 
 }  // namespace
 
-// LanguageConfig implementation
-json LanguageConfig::to_json() const {
-    return json{{"id", id}, {"name", name}, {"schema", schema}, {"enabled", enabled}};
-}
-
-LanguageConfig LanguageConfig::from_json(const json& j) {
-    LanguageConfig cfg;
-    cfg.id = string_or(j, "id", "", nullptr);
-    cfg.name = string_or(j, "name", "", nullptr);
-    cfg.schema = string_or(j, "schema", "", nullptr);
-    cfg.enabled = bool_or(j, "enabled", true, nullptr);
-    return cfg;
-}
-
 // AppConfig implementation
 std::vector<LanguageConfig> AppConfig::default_languages() {
     return {{"zh-Hans", "简体中文", "luna_pinyin_simp", true}};

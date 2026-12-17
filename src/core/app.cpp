@@ -133,7 +133,7 @@ bool App::init(const AppConfig& config, EventLoop* event_loop) {
 
         // Initialize language manager
         spdlog::info("Loading language configuration");
-        language_manager_.load(config_);
+        language_manager_.load(config_.languages, config_.active_language);
         language_manager_.on_language_change([this](const LanguageConfig& lang) { on_language_change(lang); });
 
         // Initialize Rime IME with current language's schema

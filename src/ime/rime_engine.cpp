@@ -24,32 +24,6 @@ static std::string exe_dir() {
     return exe.parent_path().string();
 }
 
-std::string select_shared_data_dir(const std::string& configured, const std::vector<std::string>& candidates,
-                                   const std::string& fallback) {
-    if (!configured.empty()) {
-        return configured;
-    }
-
-    namespace fs = std::filesystem;
-    std::string first_existing;
-    for (const auto& path : candidates) {
-        if (path.empty()) {
-            continue;
-        }
-        std::error_code ec;
-        if (!fs::exists(path, ec) || !fs::is_directory(path, ec)) {
-            continue;
-        }
-        if (fs::exists(fs::path(path) / kRimeDataMarker, ec)) {
-            return path;
-        }
-        if (first_existing.empty()) {
-            first_existing = path;
-        }
-    }
-    return first_existing.empty() ? fallback : first_existing;
-}
-
 // rime_life_ is built with an explicit deleter: GCC cannot default-construct a
 // unique_ptr whose deleter is a nested class of the unique_ptr's owner.
 RimeIme::RimeIme(const std::string& shared_data_dir, const std::string& user_data_dir)

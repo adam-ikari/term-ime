@@ -1,13 +1,33 @@
 #include "language.hpp"
 #include <spdlog/spdlog.h>
 
-void LanguageManager::load(const AppConfig& config) {
-    languages_ = config.languages;
+// LanguageConfig serialisation. Moved from core/config.cpp: the frontend's
+// AppConfig holds these entries, but the engine layer defines the type, and
+// the engine library must not depend on the frontend to be usable on its own.
+json LanguageConfig::to_json() const {
+    return json{{"id", id}, {"name", name}, {"schema", schema}, {"enabled", enabled}};
+}
+
+LanguageConfig LanguageConfig::from_json(const json& j) {
+    LanguageConfig cfg;
+    if (j.contains("id") && j.at("id").is_string())
+        cfg.id = j.at("id").get<std::string>();
+    if (j.contains("name") && j.at("name").is_string())
+        cfg.name = j.at("name").get<std::string>();
+    if (j.contains("schema") && j.at("schema").is_string())
+        cfg.schema = j.at("schema").get<std::string>();
+    if (j.contains("enabled") && j.at("enabled").is_boolean())
+        cfg.enabled = j.at("enabled").get<bool>();
+    return cfg;
+}
+
+void LanguageManager::load(const std::vector<LanguageConfig>& languages, const std::string& active_language) {
+    languages_ = languages;
     // Reset so an empty (or shorter) list can never leave a stale index behind.
     current_index_ = 0;
 
     // Find and set active language
-    size_t idx = find_language(config.active_language);
+    size_t idx = find_language(active_language);
     if (idx < languages_.size() && languages_[idx].enabled) {
         current_index_ = idx;
     } else {
