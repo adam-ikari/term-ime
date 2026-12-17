@@ -261,6 +261,28 @@ TEST_F(Utf8Test, ParserAcceptsC1Csi) {
     EXPECT_EQ(screen.get(1, 3).fg, 1);
 }
 
+// ECMA-48 C1 controls arrive in UTF-8 terminals as two-byte sequences: the C1
+// code point encoded as UTF-8 (e.g. DCS 0x90 is C2 90). Only CSI was recognised,
+// so every other C1 string introducer was decoded as ordinary text and its
+// whole body -- including payloads meant to be swallowed -- was written to the
+// grid. A CJK title inside a C1 DCS/OSC must never reach the screen.
+TEST_F(Utf8Test, ParserSwallowsC1StringControls) {
+    Screen screen(2, 20);
+    Parser parser(screen);
+    feed(parser, "A");
+    feed(parser, "\xC2\x90");  // C1 DCS
+    feed(parser, "中");        // body: a CJK title, as real children send
+    feed(parser, "\x1b\\");   // ESC backslash is ST, terminates
+    feed(parser, "B");
+    EXPECT_EQ(row_text(screen, 0).substr(0, 2), "AB") << "DCS body leaked to the grid";
+
+    feed(parser, "\xC2\x9D");  // C1 OSC
+    feed(parser, "title");
+    feed(parser, "\x07");     // BEL terminates
+    feed(parser, "C");
+    EXPECT_EQ(row_text(screen, 0).substr(0, 3), "ABC") << "OSC body leaked to the grid";
+}
+
 TEST_F(Utf8Test, ParserWrapAtBottomScrolls) {
     Screen screen(2, 3);
     Parser parser(screen);

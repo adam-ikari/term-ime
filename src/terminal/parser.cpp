@@ -68,7 +68,19 @@ void Parser::feed(const uint8_t* data, size_t len) {
         size_t seq_pos = 0;
         char32_t ch = utf8::decode(data + pos, need, seq_pos);
         if (seq_pos == need) {
-            emit_char(ch);
+            // C1 controls (U+0080-U+009F) are not text: in a UTF-8 terminal they
+            // arrive as the two-byte C2 xx form, and a child that emits 8-bit
+            // controls this way means them as controls. Only CSI was recognised
+            // before, so a C1 DCS/OSC introducer was drawn as a glyph and its
+            // whole body -- a CJK window title, typically -- leaked to the grid.
+            // Route the decoded code point back through handle_char(), which
+            // owns the C1 meanings (CSI opens a sequence, DCS/OSC/SOS/PM/APC a
+            // string, ST terminates one); anything else there stays text.
+            if (ch >= 0x80 && ch <= 0x9f) {
+                handle_char(static_cast<char>(ch));
+            } else {
+                emit_char(ch);
+            }
             pos += need;
             continue;
         }
@@ -131,15 +143,24 @@ void Parser::handle_char(char c) {
     case State::Normal:
         if (c == '\x1b') {
             state_ = State::Escape;
-        } else if (static_cast<unsigned char>(c) == 0x9b) {
-            // 8-bit C1 CSI: the single-byte form of "ESC [". A child using a
-            // C1-capable terminfo entry sends this instead of ESC[, and it must
-            // enter the same CSI state -- otherwise it falls through to
-            // emit_char(), where it is an invalid lead byte replaced by U+FFFD.
-            state_ = State::CSI;
-            csi_params_.clear();
-            csi_private_ = false;
-            csi_intermediate_ = false;
+        } else if (static_cast<unsigned char>(c) >= 0x80 && static_cast<unsigned char>(c) <= 0x9f) {
+            // 8-bit C1 controls: the single-byte forms of ESC-prefixed controls,
+            // sent by a child using a C1-capable terminfo entry. They must get
+            // the same treatment as their ESC forms -- CSI (0x9B) opens a CSI,
+            // DCS/OSC/SOS/PM/APC (0x90/0x9D/0x98/0x9E/0x9F) open a string whose
+            // body is swallowed -- otherwise they fall through to emit_char(),
+            // where the introducer is drawn as a glyph and the whole body (a
+            // CJK window title, typically) leaks onto the grid. ST (0x9C) ends
+            // a string; the remaining C1 controls have no visual meaning here.
+            const unsigned char b = static_cast<unsigned char>(c);
+            if (b == 0x9b) {
+                state_ = State::CSI;
+                csi_params_.clear();
+                csi_private_ = false;
+                csi_intermediate_ = false;
+            } else if (b == 0x90 || b == 0x9d || b == 0x98 || b == 0x9e || b == 0x9f) {
+                state_ = State::OSC;
+            }
         } else if (c == '\r') {
             wrap_pending_ = false;
             screen_.move_cursor(screen_.cursor_row(), 0);
@@ -218,8 +239,8 @@ void Parser::handle_char(char c) {
         break;
 
     case State::OSC:
-        if (c == '\x07') {
-            state_ = State::Normal;  // BEL terminates
+        if (c == '\x07' || static_cast<unsigned char>(c) == 0x9c) {  // BEL or 8-bit C1 ST
+            state_ = State::Normal;  // BEL / ST terminates
         } else if (c == '\x1b') {
             state_ = State::OSCEsc;  // possible ST
         }
