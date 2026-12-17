@@ -145,6 +145,45 @@ TEST_F(ImeEngineContract, ModeToggleIsSymmetric) {
     EXPECT_EQ(engine_->mode(), ImeMode::Chinese);
 }
 
+TEST_F(ImeEngineContract, ModeChangeEndsTheComposition) {
+    // set_mode() and toggle_mode() are the two public ways to change mode, so a
+    // composition must not survive either: in English mode input() is refused
+    // by contract, and a live rime composition would keep the app's composing
+    // branch swallowing every key (monkey finding F1). toggle_mode() already
+    // clears; set_mode() used to only assign the member.
+    engine_->set_mode(ImeMode::Chinese);
+    for (char c : std::string("nihao"))
+        ASSERT_TRUE(engine_->input(c));
+    ASSERT_NE(engine_->state(), ImeState::Inactive);
+
+    engine_->set_mode(ImeMode::English);
+    EXPECT_EQ(engine_->mode(), ImeMode::English);
+    EXPECT_EQ(engine_->state(), ImeState::Inactive) << "the rime composition survived the mode change";
+    EXPECT_TRUE(engine_->buffer().empty());
+    EXPECT_TRUE(engine_->candidates().empty());
+}
+
+TEST_F(ImeEngineContract, PreeditCacheDoesNotLeakAcrossSetMode) {
+    // Same lifecycle rule as PreeditCacheDoesNotLeakAcrossCompositions, but
+    // the composition ends through set_mode() instead of cancel(): a mode
+    // switch is a composition boundary too.
+    engine_->set_mode(ImeMode::Chinese);
+    for (char c : std::string("nihao"))
+        ASSERT_TRUE(engine_->input(c));
+    while (engine_->paging().next_page)
+        engine_->page_down();
+    ASSERT_FALSE(engine_->candidates().empty());
+    ASSERT_TRUE(engine_->select_page_head(0).empty()) << "expected a partial candidate";
+    (void)engine_->buffer();  // what the caller's render would cache
+
+    engine_->set_mode(ImeMode::English);
+    engine_->set_mode(ImeMode::Chinese);
+
+    for (char c : std::string("nihao"))
+        ASSERT_TRUE(engine_->input(c));
+    EXPECT_EQ(engine_->buffer(), "ni hao") << "a new composition reused the preedit cached for the old one";
+}
+
 TEST_F(ImeEngineContract, SelectOutOfRangeCommitsNothing) {
     engine_->set_mode(ImeMode::Chinese);
     for (char c : std::string("nihao"))

@@ -43,6 +43,7 @@ class ImeEngine {
 `RimeIme`（`src/ime/rime_engine.hpp`）是其 librime 实现。状态机约定：
 
 - **English 模式**下 `input()` 直接返回 `false`，IME 完全旁路，按键原样交给宿主
+- **切换模式结束组合**：`set_mode()` / `toggle_mode()` 都会清掉进行中的组合与拼音缓存；把模式设成当前值则是空操作
 - 组合态：`state() == Composing`（输拼音中）→ `Selecting`（有候选可选）
 - `select(i)` 上屏后若拼音串已空，内部自动清空组合，宿主可直接回到空闲态
 

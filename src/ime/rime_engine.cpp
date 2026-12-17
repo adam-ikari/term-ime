@@ -232,16 +232,21 @@ ImeMode RimeIme::mode() const {
 }
 
 void RimeIme::set_mode(ImeMode mode) {
+    if (mode_ == mode)
+        return;
     mode_ = mode;
-}
-
-void RimeIme::toggle_mode() {
-    mode_ = (mode_ == ImeMode::Chinese) ? ImeMode::English : ImeMode::Chinese;
-    // Clear rime session composition when switching modes
+    // A mode change ends any composition: English mode refuses input(), so a
+    // live rime composition would keep the app's composing branch swallowing
+    // every key (monkey finding F1). Re-asserting the current mode is a no-op
+    // and leaves a composition alone.
     if (rime_ && session_) {
         rime_->clear_composition(session_);
     }
     forget_preedit();
+}
+
+void RimeIme::toggle_mode() {
+    set_mode(mode_ == ImeMode::Chinese ? ImeMode::English : ImeMode::Chinese);
 }
 
 std::string RimeIme::buffer() const {

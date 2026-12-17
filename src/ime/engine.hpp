@@ -33,6 +33,10 @@ class ImeEngine {
     virtual bool input(char ch) = 0;
     virtual ImeState state() const = 0;
     virtual ImeMode mode() const = 0;
+    // Changing the mode ends any in-progress composition (both directions):
+    // a composition left alive under English mode would swallow the keys that
+    // English mode promises to pass through. Setting the current mode again is
+    // a no-op. toggle_mode() is set_mode() with the other mode.
     virtual void set_mode(ImeMode mode) = 0;
     virtual void toggle_mode() = 0;
     virtual std::string buffer() const = 0;
