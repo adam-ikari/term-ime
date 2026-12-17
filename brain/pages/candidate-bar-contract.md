@@ -5,7 +5,7 @@ category: decision
 status: active
 tags: [ui, candidates, rime, config]
 created: "2026-09-15T04:17:45"
-updated: "2026-12-11T11:59:55"
+updated: "2026-12-17T15:04:09"
 ---
 
 <!-- compiled_truth -->
@@ -114,4 +114,10 @@ updated: "2026-12-11T11:59:55"
   kind: evidence
   summary: "show_mode_indicator=false 时 [mode] 段不画也不占列：App 与 MainBar 把同一标志传给 FitCandidateBar（默认参数保持旧调用），去重签名含该标志。e2e tests/test_display_config.py：默认画 [EN]；关掉后 [EN] 消失而 hint 仍在；该用例对回退接线的二进制实测失败。"
   source: "2026-12-11 显示配置接线"
+  affects: [candidate-bar-contract]
+
+- time: 2026-12-17T15:04:09
+  kind: evidence
+  summary: "选页首必须按候选栏显示的页解析。旧 select_page_head 用 Page_Down+Page_Up 重同步 selected_index，末页上 Page_Down 是 no-op、Page_Up 真退一页：实测候选栏显示 𩱄，按键取到 𩈢。改用 select_candidate_on_current_page(index)（按 selected_index 所在页解析，与 get_context 渲染同页）。契约用例改为断言一次按键取到的是所示候选（提交或 preedit 前缀），单音节候选保留剩余输入继续组合不算失败；新断言在旧实现上失败、修复后通过。测试：161/161 gtest、ctest 164/164、run-e2e 0 failed。"
+  source: "4ff8221 fix(ime): 末页按数字取候选栏所示候选"
   affects: [candidate-bar-contract]
