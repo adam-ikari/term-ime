@@ -94,4 +94,9 @@ class RimeIme : public ImeEngine {
     // first candidate of a fresh input, and reused while that input is paged.
     mutable std::string preedit_input_;   // raw input the cache below belongs to
     mutable std::string preedit_cached_;  // its delimiters, as the first candidate spelled them
+    mutable bool preedit_valid_ = false;  // false after the composition it came from ended
+    // Drop the cache when a composition ends (cancel, mode switch, selection):
+    // its key is only the raw input, so the next composition that starts with
+    // the same letters would otherwise inherit the old one's preedit.
+    void forget_preedit();
 };

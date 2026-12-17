@@ -241,6 +241,7 @@ void RimeIme::toggle_mode() {
     if (rime_ && session_) {
         rime_->clear_composition(session_);
     }
+    forget_preedit();
 }
 
 std::string RimeIme::buffer() const {
@@ -261,12 +262,19 @@ std::string RimeIme::buffer() const {
     // 正是首候选），之后翻页复用——宁可略保守，也不要一行会跳的拼音。
     const char* raw_input = rime_->get_input(session_);
     const std::string input(raw_input ? raw_input : "");
-    if (input != preedit_input_) {
+    if (!preedit_valid_ || input != preedit_input_) {
         preedit_input_ = input;
         preedit_cached_ = page_preedit;
+        preedit_valid_ = true;
         return page_preedit;
     }
     return preedit_cached_;
+}
+
+void RimeIme::forget_preedit() {
+    preedit_valid_ = false;
+    preedit_input_.clear();
+    preedit_cached_.clear();
 }
 
 std::vector<Candidate> RimeIme::candidates() const {
@@ -352,6 +360,10 @@ std::u32string RimeIme::select_page_head(int index) {
 }
 
 std::u32string RimeIme::finish_selection() {
+    // The preedit the cache held belongs to the composition before this
+    // selection; the remaining input (if any) has a different preedit under
+    // the same raw input.
+    forget_preedit();
     // Get committed text
     std::u32string result = take_commit();
 
@@ -396,6 +408,7 @@ void RimeIme::cancel() {
     update_state();
     // Always clear composition to ensure clean state
     rime_->clear_composition(session_);
+    forget_preedit();
 }
 
 void RimeIme::page_up() {

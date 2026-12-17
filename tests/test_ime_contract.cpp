@@ -228,4 +228,30 @@ TEST_F(ImeEngineContract, SelectPageHeadTakesTheShownPageInOnePress) {
         << "the press took a candidate the bar was not showing; shown head=" << to_utf8(shown_head)
         << " committed=" << to_utf8(committed) << " preedit=" << to_utf8(preedit);
 }
+
+TEST_F(ImeEngineContract, PreeditCacheDoesNotLeakAcrossCompositions) {
+    // buffer() caches the delimiters of the pinyin area for one raw input,
+    // because rime re-spells the preedit on every page and the area must not
+    // change shape while paging. The cache key is only the raw input, so it
+    // has to be dropped whenever the composition it was taken from ends --
+    // otherwise the next composition that happens to start with the same raw
+    // input gets the old one's preedit back.
+    engine_->set_mode(ImeMode::Chinese);
+
+    // A partial selection from a page of single-character candidates commits
+    // one character and leaves "hao" in the composition. Its preedit carries
+    // the committed character, and it is cached under the remaining input.
+    for (char c : std::string("nihao"))
+        ASSERT_TRUE(engine_->input(c));
+    while (engine_->paging().next_page)
+        engine_->page_down();
+    ASSERT_FALSE(engine_->candidates().empty());
+    ASSERT_TRUE(engine_->select_page_head(0).empty()) << "expected a partial candidate";
+    (void)engine_->buffer();  // what the caller's render would cache
+    engine_->cancel();
+
+    for (char c : std::string("nihao"))
+        ASSERT_TRUE(engine_->input(c));
+    EXPECT_EQ(engine_->buffer(), "ni hao") << "a new composition reused the preedit cached for the old one";
+}
 }  // namespace
