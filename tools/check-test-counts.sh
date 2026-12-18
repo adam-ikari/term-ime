@@ -37,9 +37,12 @@ fi
 
 # e2e 清单：run-e2e.sh 是唯一清单，TESTING.md 的表格与「这 N 个套件」必须跟上。
 # 同一个漂移发生过：脚本 14 套，文档还写着 13 且缺一行。
-suites=$(sed -n '/^for suite in \\$/,/^do$/p' tools/run-e2e.sh |
-    grep -o 'test_[a-z0-9_]*')
-suite_count=$(printf '%s\n' "$suites" | grep -c .)
+# The default list lives in the `suites=( ... )` fallback block; the loop itself
+# iterates the array, so matching the old `for suite in \` line found nothing and
+# (under set -e) aborted this check silently.
+suites=$(sed -n '/^  suites=(/,/^  )/p' tools/run-e2e.sh |
+    grep -o 'test_[a-z0-9_]*' || true)
+suite_count=$(printf '%s\n' "$suites" | grep -c . || true)
 declared=$(sed -n 's/^这 \([0-9][0-9]*\) 个套件跑真实二进制.*/\1/p' TESTING.md)
 if [ "$declared" != "$suite_count" ]; then
     echo "TESTING.md 的 e2e 套件数过期：文档 ${declared:-缺失}，run-e2e.sh 有 $suite_count" >&2

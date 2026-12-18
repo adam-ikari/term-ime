@@ -8,7 +8,7 @@
 
 | 测试文件 | 测试内容 | 用例数 |
 |---------|---------|--------|
-| `test_utf8.cpp` | UTF-8 编解码、CJK 宽度、RoundTrip、字符串终止语义 | 83 |
+| `test_utf8.cpp` | UTF-8 编解码、CJK 宽度、RoundTrip、字符串终止语义、StringBody | 87 |
 | `test_input_processor.cpp` | 输入处理器状态机、Ctrl+A 组合、ESC 序列、非 ASCII 边界 | 26 |
 | `test_config.cpp` | 配置加载/保存、语言配置序列化、默认值 | 15 |
 | `test_i18n.cpp` | 翻译加载、默认翻译、语言切换、key 完整性 | 11 |
@@ -17,7 +17,7 @@
 | `test_rime_data.cpp` | 词典数据目录解析 + 随包出货的 OpenCC/词库数据与许可 | 9 |
 | `test_event_loop.cpp` | libuv 事件循环 | 3 |
 | `test_pty_stall.cpp` | 出站队列溢出：连续前缀不变量（PTY 集成） | 3 |
-| **合计** | | **170**（另有 8 个手工测试二进制注册在 CTest：`ctest -N` 共 178 项） |
+| **合计** | | **174**（另有 8 个手工测试二进制注册在 CTest：`ctest -N` 共 182 项） |
 
 **运行**: `./build/term-ime-tests`（或 `ctest --test-dir build`）
 
