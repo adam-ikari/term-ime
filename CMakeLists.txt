@@ -502,3 +502,10 @@ add_executable(fuzz-config tests/fuzz_config.cpp)
 target_link_libraries(fuzz-config PRIVATE term-core)
 add_test(NAME fuzz-config COMMAND fuzz-config)
 
+# Screen grid fuzzer: random public-API operations plus an alt-screen
+# push/pop round trip, checking geometry/cursor/scroll-region/cell invariants
+# after every step.
+add_executable(fuzz-screen tests/fuzz_screen.cpp)
+target_link_libraries(fuzz-screen PRIVATE term-terminal)
+add_test(NAME fuzz-screen COMMAND fuzz-screen)
+

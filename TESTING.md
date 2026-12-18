@@ -17,7 +17,7 @@
 | `test_rime_data.cpp` | 词典数据目录解析 + 随包出货的 OpenCC/词库数据与许可 | 9 |
 | `test_event_loop.cpp` | libuv 事件循环 | 3 |
 | `test_pty_stall.cpp` | 出站队列溢出：连续前缀不变量（PTY 集成） | 3 |
-| **合计** | | **166**（另有 6 个手工测试二进制注册在 CTest：`ctest -N` 共 172 项） |
+| **合计** | | **166**（另有 7 个手工测试二进制注册在 CTest：`ctest -N` 共 173 项） |
 
 **运行**: `./build/term-ime-tests`（或 `ctest --test-dir build`）
 
@@ -26,7 +26,9 @@
 > InputProcessor 状态机的同类 fuzzer（检查 lone⇒in_escape、forward 必带数据、
 > 转义缓冲有界、`~` 可清空任何状态、Ctrl+A Space 必切换），`fuzz-config` 打
 > AppConfig::load/save（单个键的坏值不得丢其他键、sanitized 字段在合法范围、
-> save→load 往返一致、垃圾字节不抛异常）。ctest 里跑固定种子；
+> save→load 往返一致、垃圾字节不抛异常），`fuzz-screen` 直接打 Screen 的公开
+> API（越界坐标、随机模式、resize、alt screen 往返；每步检查几何/光标/滚动区/
+> 宽字符配对）。ctest 里跑固定种子；
 > 加长跑 `./build/fuzz-parser [cases] [seed] [bytes]` 或
 > `./build/fuzz-input [cases] [seed] [bytes]`。真正有价值的是 sanitizer 构建下的
 > 那一跑，Release 只证明没崩。
