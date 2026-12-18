@@ -53,31 +53,138 @@ void check(bool ok, const char* what, uint64_t seed, int rows, int cols) {
     }
 }
 
+void append_utf8(std::vector<uint8_t>& out, uint32_t cp) {
+    if (cp < 0x80) {
+        out.push_back(static_cast<uint8_t>(cp));
+    } else if (cp < 0x800) {
+        out.push_back(static_cast<uint8_t>(0xc0 | (cp >> 6)));
+        out.push_back(static_cast<uint8_t>(0x80 | (cp & 0x3f)));
+    } else if (cp < 0x10000) {
+        out.push_back(static_cast<uint8_t>(0xe0 | (cp >> 12)));
+        out.push_back(static_cast<uint8_t>(0x80 | ((cp >> 6) & 0x3f)));
+        out.push_back(static_cast<uint8_t>(0x80 | (cp & 0x3f)));
+    } else {
+        out.push_back(static_cast<uint8_t>(0xf0 | (cp >> 18)));
+        out.push_back(static_cast<uint8_t>(0x80 | ((cp >> 12) & 0x3f)));
+        out.push_back(static_cast<uint8_t>(0x80 | ((cp >> 6) & 0x3f)));
+        out.push_back(static_cast<uint8_t>(0x80 | (cp & 0x3f)));
+    }
+}
+
+// Append one token. Grammar-shaped tokens reach the parser's semantic handlers
+// (scroll regions, SGR, alt screen, ED/EL, OSC bodies); uniformly random bytes
+// almost never form a complete CSI with parameters, so the handlers would stay
+// untouched.
+void append_token(Rng& rng, std::vector<uint8_t>& data) {
+    static const char csi_finals[] = "ABCDEFGHJKLMPSXZ@`dfghlmnrsu~";
+    const auto put = [&](uint8_t b) { data.push_back(b); };
+    const auto digits = [&](unsigned n) {
+        char buf[8];
+        const int len = std::snprintf(buf, sizeof buf, "%u", n);
+        for (int i = 0; i < len; ++i)
+            put(static_cast<uint8_t>(buf[i]));
+    };
+    const auto params = [&](bool allow_private) {
+        if (allow_private && rng.below(4) == 0)
+            put('?');
+        const unsigned n = rng.below(5);
+        for (unsigned i = 0; i < n; ++i) {
+            if (i)
+                put(';');
+            if (rng.below(3) != 0)
+                digits(rng.below(4) == 0 ? rng.below(100000) : rng.below(100));
+        }
+    };
+    const auto body = [&]() {
+        const unsigned n = rng.below(20);
+        for (unsigned i = 0; i < n; ++i) {
+            if (rng.below(3) == 0)
+                append_utf8(data, 0x4e00 + rng.below(0x5000));
+            else
+                put(static_cast<uint8_t>(0x20 + rng.below(0x5f)));
+        }
+    };
+    const auto final_byte = [&]() {
+        put(static_cast<uint8_t>(csi_finals[rng.below(sizeof(csi_finals) - 1)]));
+    };
+
+    switch (rng.below(12)) {
+        case 0:
+        case 1:
+        case 2: {  // text run
+            const unsigned n = 1 + rng.below(16);
+            for (unsigned i = 0; i < n; ++i) {
+                if (rng.below(4) == 0)
+                    append_utf8(data, 0x4e00 + rng.below(0x5000));
+                else
+                    put(static_cast<uint8_t>(0x20 + rng.below(0x5f)));
+            }
+            break;
+        }
+        case 3:
+        case 4:  // ESC [ params final
+            put(0x1b);
+            put('[');
+            params(true);
+            final_byte();
+            break;
+        case 5:  // 8-bit C1 CSI
+            put(0x9b);
+            params(true);
+            final_byte();
+            break;
+        case 6:  // OSC body, BEL or ST terminated
+            put(0x1b);
+            put(']');
+            body();
+            if (rng.below(2)) {
+                put(0x07);
+            } else {
+                put(0x1b);
+                put('\\');
+            }
+            break;
+        case 7:  // C1 OSC with 8-bit ST
+            put(0x9d);
+            body();
+            put(0x9c);
+            break;
+        case 8: {  // DCS / SOS / PM / APC, ESC-terminated
+            static const char intro[] = {'P', 'X', '^', '_'};
+            put(0x1b);
+            put(static_cast<uint8_t>(intro[rng.below(4)]));
+            body();
+            put(0x1b);
+            put('\\');
+            break;
+        }
+        case 9:  // SCS charset designation, ESC ( X and friends
+            put(0x1b);
+            put(static_cast<uint8_t>("()*+#%"[rng.below(6)]));
+            put(static_cast<uint8_t>("0AB"[rng.below(3)]));
+            break;
+        case 10:  // ESC 7/8, RIS, DECALN
+            put(0x1b);
+            put(static_cast<uint8_t>("78c"[rng.below(3)]));
+            break;
+        default: {  // raw noise: malformed sequences, split UTF-8
+            const unsigned n = 1 + rng.below(6);
+            for (unsigned i = 0; i < n; ++i)
+                put(static_cast<uint8_t>(rng.next()));
+            break;
+        }
+    }
+}
+
 void run_case(uint64_t seed, int rows, int cols, int bytes, int max_rows, int max_cols) {
     Screen screen(rows, cols);
     Parser parser(screen);
     Rng rng{seed ? seed : 1};
 
-    // Bytes that move the parser between its states.
-    static const uint8_t interesting[] = {
-        0x1b, '[', ']', 'O', '?', '>', '!', ';', ':', 'm', 'H', 'J', 'K', 'r', 'L',
-        'M', 'A', 'B', 'C', 'D', 'n', 'c', 's', 'u', '(', ')', '*', '#', '7', '8',
-        '0', '1', '9', '~', 0x9b, 0x90, 0x9d, 0x98, 0x9e, 0x9f, 0x9c, 0x07, 0x08,
-        0x09, 0x0a, 0x0b, 0x0c, 0x0d, 0x7f, 0x00, 0xff, 0xe4, 0xb8, 0xad, 0xf0,
-    };
-
     std::vector<uint8_t> data;
     data.reserve(static_cast<size_t>(bytes));
-    for (int i = 0; i < bytes; ++i) {
-        const unsigned r = rng.below(10);
-        if (r < 5) {
-            data.push_back(interesting[rng.below(sizeof(interesting))]);
-        } else if (r < 8) {
-            data.push_back(static_cast<uint8_t>(0x20 + rng.below(0x5f)));
-        } else {
-            data.push_back(static_cast<uint8_t>(rng.next()));
-        }
-    }
+    while (static_cast<int>(data.size()) < bytes)
+        append_token(rng, data);
 
     size_t off = 0;
     while (off < data.size()) {
