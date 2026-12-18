@@ -94,6 +94,24 @@ class Byte(Action):
     def to_label(self) -> str:
         return f"byte:0x{self.value:02x}"
 
+
+@dataclass
+class Bytes(Action):
+    """Several raw bytes in one write.
+
+    A real terminal delivers an escape sequence in one read; a row of
+    per-byte Byte actions with 50 ms gaps between them can trip the
+    orphaned-ESC timer instead, which is a different (artificial) input.
+    """
+    data: bytes = b""
+    kind = "bytes"
+
+    def to_bytes(self) -> bytes:
+        return self.data
+
+    def to_label(self) -> str:
+        return f"bytes:{self.data.hex()}"
+
     def serialize(self) -> dict:
         d = super().serialize()
         d["value"] = self.value

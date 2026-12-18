@@ -427,6 +427,20 @@ EXPECT_CASES = {
         # discriminating part.
         "9.利",
     ),
+    # A non-paging escape sequence while composing belongs to the child, not
+    # to the IME: Home (ESC [ H) must arrive at od byte for byte. The brain
+    # page used to claim these were dropped; a PTY probe showed Delete, Home,
+    # F1 and Alt-x all arrive. Mutation: deleting the queue_for_shell call in
+    # the composing branch makes od see nothing and this case fails.
+    "compose-forwards-home": (
+        [ms.Printable("od -An -tx1"), ms.Enter(), ms.Wait(ms=400),
+         ms.CtrlA(next="space", other_byte=95),
+         ms.Printable("ni"), ms.Wait(ms=800),
+         ms.Bytes(b"\x1b[H"),
+         ms.Wait(ms=400),
+         ms.Byte(0x04), ms.Wait(ms=300), ms.Byte(0x04), ms.Wait(ms=600)],
+        "1b 5b 48",
+    ),
     # Closing the panel with the Ctrl+A S chord consumes the chord's second
     # byte; it must not be re-processed as a literal 's', which ran the probe
     # as "secho ...". The expected text is the shell's ANSWER, not the echoed
