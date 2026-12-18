@@ -5,7 +5,7 @@ category: decision
 status: active
 tags: [cmake, install, packaging, ci]
 created: "2026-10-10T11:45:21"
-updated: "2026-12-18T21:53:41"
+updated: "2026-12-18T23:58:37"
 ---
 
 <!-- compiled_truth -->
@@ -13,7 +13,7 @@ updated: "2026-12-18T21:53:41"
 
 ## 安装树内容（现在的口径）
 
-- `bin/term-ime`（`install(TARGETS term-ime RUNTIME DESTINATION bin)`）
+- `bin/term-ime`（`install(TARGETS term-ime RUNTIME DESTINATION bin)`）与 `bin/ti`（相对符号链接；README 的主命令名，2026-12-18 补齐）
 - `share/term-ime/translations`、`share/term-ime/rime-data`、`LICENSE`、`LICENSES/`
 - **不再**安装 `term-ime-lib` / `term-terminal` / `term-core` 三个归档，也不再安装那 5 个头文件。
 
@@ -105,4 +105,10 @@ ci.yml 里，正是 release 能绕开全部 e2e 的结构原因。
   kind: evidence
   summary: "2026-12-18：安装树复验并固化为 tools/verify-install-tree.py。cmake --install 到临时前缀，PTY 内独立 HOME 跑装好的二进制：日志确认翻译与 rime 数据解析自 <prefix>/bin/../share（不回落 build 树），nihao 出候选，quit chord 退出码 0。变异：删掉前缀里的 rime-data 后两项检查 FAIL 并显示落回 build/share/rime-data。TESTING.md 发布清单已加该项。"
   source: "本次巡检：安装树端到端复验"
+  affects: [install-target-incomplete]
+
+- time: 2026-12-18T23:58:37
+  kind: decision
+  summary: Rewrote compiled_truth to the new best understanding
+  source: brain update-truth
   affects: [install-target-incomplete]
