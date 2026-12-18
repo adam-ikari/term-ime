@@ -5,7 +5,7 @@ category: decision
 status: active
 tags: [ui, settings, i18n, ftxui]
 created: "2026-09-29T03:20:44"
-updated: "2026-12-15T22:44:33"
+updated: "2026-12-18T20:28:06"
 ---
 
 <!-- compiled_truth -->
@@ -60,4 +60,10 @@ updated: "2026-12-15T22:44:33"
   kind: evidence
   summary: "输入语言行加入（语言枚举），同时删掉装饰分隔线：内容高度仍 18。Test 7 现在走 11 个焦点（10 项 + 关闭），60x20/80x20/80x24 下盒子仍 20 行。"
   source: "2026-12-11 未完成功能轮"
+  affects: [settings-panel-row-budget]
+
+- time: 2026-12-18T20:28:06
+  kind: evidence
+  summary: "2026-12-18：新增 settings 状态机 fuzzer（tests/fuzz_settings.cpp，ctest 名 fuzz-settings）：随机配置 + 任意键值流，检查 focus_index∈[0,items.size()]、有 options 的项 selected_index 在界内、settings_apply 后 max_candidates∈[1,9] 且位置合法。变异验证：去掉 Down 的回绕后 seed=1 立即报 focus_index 越界；Release 2000 cases、ASan+UBSan 300 cases clean。"
+  source: "本次巡检：fuzz-settings"
   affects: [settings-panel-row-budget]
