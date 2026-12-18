@@ -97,6 +97,8 @@ ti
 |--------|------|
 | `Ctrl+A` `Space` | 切换中英文模式 |
 | `Ctrl+A` `S` | 打开/关闭设置面板 |
+| `Ctrl+A` `Ctrl+C` | 退出 term-ime |
+| `Ctrl+A` `Ctrl+A` | 输入字面的 `Ctrl+A`（其余 `Ctrl+A` 组合原样交给 shell） |
 | `1-9` | 选择候选词 |
 | `Space` | 选择第一个候选词（候选状态时） |
 | `Enter` | 提交当前候选（组合中）；无组合时照常发给 shell |
