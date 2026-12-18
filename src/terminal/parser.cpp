@@ -160,6 +160,8 @@ void Parser::handle_char(char c) {
                 csi_intermediate_ = false;
             } else if (b == 0x90 || b == 0x9d || b == 0x98 || b == 0x9e || b == 0x9f) {
                 state_ = State::OSC;
+                string_utf8_left_ = 0;
+                string_bel_terminates_ = (b == 0x9d);  // only OSC ends on BEL
             }
         } else if (c == '\r') {
             wrap_pending_ = false;
@@ -197,6 +199,8 @@ void Parser::handle_char(char c) {
         } else if (c == ']' || c == 'P' || c == 'X' || c == '^' || c == '_') {
             // OSC / DCS / SOS / PM / APC: swallow the body, it is not text.
             state_ = State::OSC;
+            string_utf8_left_ = 0;
+            string_bel_terminates_ = (c == ']');  // only OSC ends on BEL
         } else if (static_cast<unsigned char>(c) >= 0x20 &&
                    static_cast<unsigned char>(c) <= 0x2F) {
             // ECMA-48 escape intermediates: character-set designation
@@ -238,17 +242,48 @@ void Parser::handle_char(char c) {
         handle_csi(c);
         break;
 
-    case State::OSC:
-        if (c == '\x07' || static_cast<unsigned char>(c) == 0x9c) {  // BEL or 8-bit C1 ST
-            state_ = State::Normal;  // BEL / ST terminates
+    case State::OSC: {
+        const unsigned char b = static_cast<unsigned char>(c);
+        if (string_utf8_left_ > 0) {
+            if (b >= 0x80 && b <= 0xBF) {
+                // Continuation byte of a title character: opaque body, even
+                // when it is 0x9C (8-bit ST) or 0x07.
+                string_utf8_cp_ = (string_utf8_cp_ << 6) | (b & 0x3F);
+                if (--string_utf8_left_ == 0 && string_utf8_cp_ == 0x9C) {
+                    state_ = State::Normal;  // C2 9C: ST in its UTF-8 form
+                }
+                break;
+            }
+            string_utf8_left_ = 0;  // invalid continuation: resync on this byte
+        }
+        if (b >= 0xC2 && b <= 0xDF) {
+            string_utf8_left_ = 1;
+            string_utf8_cp_ = b & 0x1F;
+        } else if (b >= 0xE0 && b <= 0xEF) {
+            string_utf8_left_ = 2;
+            string_utf8_cp_ = b & 0x0F;
+        } else if (b >= 0xF0 && b <= 0xF4) {
+            string_utf8_left_ = 3;
+            string_utf8_cp_ = b & 0x07;
+        } else if ((c == '\x07' && string_bel_terminates_) || b == 0x9C) {
+            state_ = State::Normal;  // BEL (OSC only) or 8-bit ST terminates
         } else if (c == '\x1b') {
-            state_ = State::OSCEsc;  // possible ST
+            state_ = State::OSCEsc;  // possible ST, or a new escape sequence
         }
         break;
+    }
 
     case State::OSCEsc:
-        // ESC '\' is ST; any other byte resumes the control string body.
-        state_ = (c == '\\') ? State::Normal : State::OSC;
+        if (c == '\\') {
+            state_ = State::Normal;  // ESC '\' is ST
+        } else {
+            // A real terminal ends the string at ESC and starts a new escape
+            // sequence (tmux executes ESC [ ? 1049 h after an unterminated
+            // OSC). Reprocess this byte in the Escape state so the shadow
+            // model does not swallow what the outer terminal is executing.
+            state_ = State::Escape;
+            handle_char(c);
+        }
         break;
     }
 }

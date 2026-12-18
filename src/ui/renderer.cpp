@@ -238,21 +238,59 @@ void Renderer::forward_output(const char* data, size_t len) {
 
         // Inside OSC/DCS/SOS/PM/APC: the body is opaque, so nothing in it is a
         // sequence to filter. Only the terminator ends it (BEL for OSC, ST for
-        // the rest); ESC is passed through because it may be half of ST.
+        // the rest). Two subtleties, both verified against tmux:
+        //  - a UTF-8 continuation byte can be 0x9C, the 8-bit ST, so a title
+        //    character like 东 (E4 B8 9C) must not end the string;
+        //  - ESC is not body: a real terminal ends the string there and starts
+        //    a new escape sequence, so the bytes after it must be filtered too.
         if (in_string_) {
-            out.push_back(scan[i]);
-            if (string_esc_) {
-                string_esc_ = false;
-                if (c == '\\') {
-                    in_string_ = false;
-                } else if (c == 0x1b) {
-                    string_esc_ = true;
+            const unsigned char b = c;
+            if (string_utf8_left_ > 0) {
+                if (b >= 0x80 && b <= 0xBF) {
+                    string_utf8_cp_ = (string_utf8_cp_ << 6) | (b & 0x3F);
+                    out.push_back(scan[i]);
+                    if (--string_utf8_left_ == 0 && string_utf8_cp_ == 0x9C)
+                        in_string_ = false;  // C2 9C: ST in its UTF-8 form
+                    ++i;
+                    continue;
                 }
-            } else if (c == 0x1b) {
-                string_esc_ = true;
-            } else if (c == '\x07' && string_bel_terminates_) {
-                in_string_ = false;
+                string_utf8_left_ = 0;  // invalid continuation: resync on this byte
             }
+            if (b >= 0xC2 && b <= 0xDF) {
+                string_utf8_left_ = 1;
+                string_utf8_cp_ = b & 0x1F;
+            } else if (b >= 0xE0 && b <= 0xEF) {
+                string_utf8_left_ = 2;
+                string_utf8_cp_ = b & 0x0F;
+            } else if (b >= 0xF0 && b <= 0xF4) {
+                string_utf8_left_ = 3;
+                string_utf8_cp_ = b & 0x07;
+            } else if (b == 0x1b) {
+                // ESC at the chunk end: wait for the byte that decides whether
+                // it is ST (ESC '\') or a new sequence.
+                if (i + 1 >= scan.size()) {
+                    hold_pending(i);
+                    break;
+                }
+                if (scan[i + 1] == '\\') {
+                    out.append(scan, i, 2);
+                    in_string_ = false;
+                    i += 2;
+                    continue;
+                }
+                // End the outer string explicitly (some terminals end it at
+                // ESC, but not all), then rescan the ESC through the normal
+                // path so a ?1049l after it is still dropped.
+                out += "\x1b\\";
+                in_string_ = false;
+                continue;
+            } else if ((b == '\x07' && string_bel_terminates_) || b == 0x9C) {
+                out.push_back(scan[i]);
+                in_string_ = false;
+                ++i;
+                continue;
+            }
+            out.push_back(scan[i]);
             ++i;
             continue;
         }
@@ -278,7 +316,8 @@ void Renderer::forward_output(const char* data, size_t len) {
             if (next == ']' || next == 'P' || next == 'X' || next == '^' || next == '_') {
                 in_string_ = true;
                 string_bel_terminates_ = (next == ']');
-                string_esc_ = false;
+                string_utf8_left_ = 0;
+                string_utf8_cp_ = 0;
                 out.append(scan, i, 2);
                 i += 2;
                 continue;

@@ -33,6 +33,13 @@ class Parser {
     // Tail of a UTF-8 sequence split across two feed() calls. Bounded by the
     // longest UTF-8 sequence (4 bytes) minus one.
     std::string pending_;
+    // String-body state. Continuation bytes of a multi-byte UTF-8 character
+    // can be 0x9C (东 is E4 B8 9C), which is also the 8-bit ST: while a
+    // sequence is in progress those bytes are opaque body, not terminators.
+    // BEL ends OSC only -- in DCS/SOS/PM/APC it is payload.
+    int string_utf8_left_ = 0;
+    char32_t string_utf8_cp_ = 0;
+    bool string_bel_terminates_ = false;
     // Current SGR pen applied to every emitted character; updated by CSI 'm'.
     Pen pen_;
     // Cursor position captured by CSI 's' and restored by CSI 'u'.

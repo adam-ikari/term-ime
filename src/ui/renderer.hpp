@@ -67,10 +67,13 @@ class Renderer {
     bool bar_on_top_ = false;
     bool origin_mode_ = false;
     // Stream state carried across forward_output() chunks: an unterminated
-    // OSC/DCS-style string, and whether its ESC was the last byte seen.
+    // OSC/DCS-style string, whether BEL terminates it (OSC only), and how many
+    // continuation bytes of a UTF-8 title character are still expected (0x9C is
+    // both a continuation byte and 8-bit ST -- 东 is E4 B8 9C).
     bool in_string_ = false;
     bool string_bel_terminates_ = false;
-    bool string_esc_ = false;
+    int string_utf8_left_ = 0;
+    char32_t string_utf8_cp_ = 0;
     bool shell_restored_ = false;
 
     // Signature of the last-rendered status bar (mode). When the IME is

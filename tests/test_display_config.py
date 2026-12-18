@@ -250,6 +250,37 @@ def run_chord_close_case():
     finally:
         s.close()
 
+def run_string_terminator_case():
+    """A child's control string must not hide the sequences that follow it.
+
+    The filter tracks OSC/DCS bodies to know what not to filter, but it ended a
+    string only on BEL or ESC backslash. A real terminal also ends it at ESC
+    (tmux executes ESC [ ? 1049 h after an unterminated OSC) and at 8-bit ST
+    (0x9C), so after either the filter was still in string state and forwarded
+    a later ?1049l verbatim -- dropping the outer terminal out of the alternate
+    screen term-ime owns. Both are observable in the forwarded byte stream.
+    """
+    s = Session({})
+    try:
+        ok, _ = s.wait_for(rb"\^A")
+        check("string: ready", ok)
+        s.read(0.3)  # drop the startup frame
+        # 8-bit ST terminates the OSC; the child then asks to leave alt screen.
+        s.send(b"printf '\\033]0;t\\234\\033[?1049l'\r")
+        time.sleep(0.8)
+        out = s.read(0.6)
+        check("string: 8-bit ST ends the string, ?1049l filtered",
+              b"\x1b[?1049l" not in out)
+        # Unterminated OSC: ESC starts a new sequence in a real terminal.
+        s.send(b"printf '\\033]0;u\\033[?1049l'\r")
+        time.sleep(0.8)
+        out = s.read(0.6)
+        check("string: unterminated OSC still filters ?1049l",
+              b"\x1b[?1049l" not in out)
+    finally:
+        s.close()
+
+
 def run_query_case():
     """CPR is answered from the shadow model; OSC colour queries pass through.
 
@@ -356,6 +387,7 @@ def main():
     run_sgr_redraw_case()
     run_reverse_redraw_case()
     run_chord_close_case()
+    run_string_terminator_case()
     run_query_case()
     run_query_during_settings_case()
 

@@ -283,6 +283,53 @@ TEST_F(Utf8Test, ParserSwallowsC1StringControls) {
     EXPECT_EQ(row_text(screen, 0).substr(0, 3), "ABC") << "OSC body leaked to the grid";
 }
 
+// A UTF-8 continuation byte can be 0x9C, which is also the 8-bit ST: 东 is
+// E4 B8 9C. A byte-wise string body ends the OSC in the middle of the title and
+// the rest (八区) is written to the grid as text. Real terminals decode UTF-8
+// inside the string body (tmux verified), so a continuation byte stays body;
+// only a standalone 0x9C -- or C2 9C, the UTF-8 encoding of U+009C -- is ST.
+TEST_F(Utf8Test, ParserOscBodyDoesNotEndOnUtf8ContinuationByte) {
+    Screen screen(2, 20);
+    Parser parser(screen);
+    feed(parser, "\x1b]0;东八区\x07");  // OSC title, BEL-terminated
+    feed(parser, "X");
+    EXPECT_EQ(row_text(screen, 0).substr(0, 1), "X") << "title tail leaked to the grid";
+}
+
+// BEL ends OSC only. In DCS/SOS/PM/APC it is payload; a parser that ends the
+// string there writes the rest of the payload onto the grid (tmux swallows it
+// until ST, verified).
+TEST_F(Utf8Test, ParserBelDoesNotEndDcs) {
+    Screen screen(2, 20);
+    Parser parser(screen);
+    feed(parser, "\x1bPpayload\x07still-in-dcs\x1b\\");
+    feed(parser, "Z");
+    EXPECT_EQ(row_text(screen, 0).substr(0, 1), "Z") << "DCS tail after BEL leaked to the grid";
+}
+
+// ESC inside a string is not body: a real terminal ends the string and starts
+// a new escape sequence (tmux executes ESC [ ? 1049 h after an unterminated
+// OSC, verified). The shadow model must agree, or it silently swallows a
+// sequence the outer terminal is executing.
+TEST_F(Utf8Test, ParserEscInsideStringStartsANewSequence) {
+    Screen screen(2, 20);
+    Parser parser(screen);
+    feed(parser, "main");
+    feed(parser, "\x1b]0;unterminated\x1b[?1049h");  // no ST: ESC starts a new sequence
+    EXPECT_EQ(row_text(screen, 0), std::string(20, ' '))
+        << "the ?1049h after ESC was swallowed as OSC body";
+    feed(parser, "\x1b[?1049l");
+    EXPECT_EQ(row_text(screen, 0).substr(0, 4), "main");
+}
+
+TEST_F(Utf8Test, ParserUtf8EncodedStTerminatesString) {
+    Screen screen(2, 20);
+    Parser parser(screen);
+    feed(parser, "\x1b]0;title\xC2\x9C");  // UTF-8 ST, as a UTF-8 child sends it
+    feed(parser, "Y");
+    EXPECT_EQ(row_text(screen, 0).substr(0, 1), "Y") << "C2 9C was not ST";
+}
+
 TEST_F(Utf8Test, ParserWrapAtBottomScrolls) {
     Screen screen(2, 3);
     Parser parser(screen);
