@@ -15,7 +15,7 @@ term-ime 是面向 TTY / TUI（无桌面环境）的终端中文输入法（TTY 
 
 ## 要点
 
-- 输入法引擎：封装 librime（Rime 输入法框架），拼音 + 简化字（OpenCC 链式转换，含日文新字体/异体字过滤）
+- 输入法引擎：封装 librime（Rime 输入法框架），拼音 + 简化字（OpenCC 链式转换；妳/楽/薬 等少数非简体字仍可能出现）
 - 模糊音：平翘舌 zh/z、n/l、r 系、h/f、前后鼻音 5 组独立开关
 - 候选栏：按终端宽度自适应，方向键 / PgUp / PgDn 翻页
 - 渲染：SGR 16/256/24bit 颜色，CJK 宽字符对齐
@@ -25,8 +25,8 @@ term-ime 是面向 TTY / TUI（无桌面环境）的终端中文输入法（TTY 
 
 ## 集成入口（给 AI/开发者）
 
-- IME 引擎接口：`src/ime/engine.hpp`（ImeEngine 抽象类：input/state/candidates/select/backspace/cancel/page_up/page_down）
+- IME 引擎接口：`src/ime/engine.hpp`（ImeEngine 抽象类：input/state/mode/candidates/paging/select/select_page_head/take_commit/backspace/cancel/page_up/page_down）
 - Rime 实现：`src/ime/rime_engine.hpp`（RimeIme，select_schema / set_fuzzy_groups / initialize）
 - TUI 组件：`src/ui/renderer.hpp`（render_candidates / render_settings / redraw_shell）、`src/ui/settings.hpp`（SettingsState / settings_handle_key / settings_init）
 - CMake 库目标：`term-ime-lib`（IME 引擎）、`term-terminal`（PTY+渲染+组件）、`term-core`
-- 配置：`~/.config/term-ime/config.json`（语言、模糊音组、候选数量、界面语言）
+- 配置：`~/.config/term-ime/config.json`（语言、模糊音组、候选数量、界面语言、模式指示、候选栏位置、日志）
