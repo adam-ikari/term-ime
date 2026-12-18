@@ -55,6 +55,11 @@ jobs:
       # hand here, which is why a local `ctest` silently skipped them.
       run: cd build && ctest --output-on-failure
 
+    - name: Check TESTING.md test counts
+      # The counts are derivable from the binaries; the hand-maintained table
+      # has been stale twice. Fail the PR instead of letting it drift again.
+      run: ./tools/check-test-counts.sh
+
   sanitizers:
     # ASan+UBSan build of the same ctest suite. The CMake options exist but
     # nothing ran them, so memory bugs at boundary geometry (the 2026-12-11
