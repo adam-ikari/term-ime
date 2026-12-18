@@ -32,21 +32,29 @@ fi
 failed=()
 flaked=()
 
-for suite in \
-  test_settings_panel_e2e \
-  test_settings_keys_e2e \
-  test_settings_e2e \
-  test_input_language \
-  test_e2e \
-  test_simplified_candidates \
-  test_candidate_paging \
-  test_candidate_paging_hint \
-  test_wide_pair \
-  test_display_config \
-  test_config_types_e2e \
-  test_fuzzy_pinyin \
-  test_punctuation \
-  test_paste_delivery
+# Optional arguments run a subset through the same retry policy:
+#   ./tools/run-e2e.sh test_display_config test_paste_delivery
+suites=("$@")
+if [ "${#suites[@]}" -eq 0 ]; then
+  suites=(
+    test_settings_panel_e2e
+    test_settings_keys_e2e
+    test_settings_e2e
+    test_input_language
+    test_e2e
+    test_simplified_candidates
+    test_candidate_paging
+    test_candidate_paging_hint
+    test_wide_pair
+    test_display_config
+    test_config_types_e2e
+    test_fuzzy_pinyin
+    test_punctuation
+    test_paste_delivery
+  )
+fi
+
+for suite in "${suites[@]}"
 do
   echo ">> $suite"
   if python3 "tests/${suite}.py"; then
