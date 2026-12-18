@@ -110,7 +110,7 @@ jobs:
     - name: Install dependencies
       run: |
         sudo apt-get update
-        sudo apt-get install -y build-essential cmake pkg-config
+        sudo apt-get install -y build-essential cmake pkg-config tmux
 
     - name: Configure CMake
       run: cmake -B build -DCMAKE_BUILD_TYPE=Release
@@ -120,6 +120,11 @@ jobs:
 
     - name: Run python e2e tests
       run: ./tools/run-e2e.sh
+
+    - name: Run outer-terminal checks (tmux as a real VT interpreter)
+      # The e2e suites read the bytes term-ime emits; tmux executes them, so
+      # this is the only layer that sees a wrong origin mode or a leaked RIS.
+      run: python3 tests/test_outer_terminal_tmux.py
 
   website:
     # The docs are user-facing: a broken build (bad mdx, broken links) must
@@ -178,6 +183,11 @@ jobs:
       run: |
         cmake -B build -DCMAKE_BUILD_TYPE=Release
         cmake --build build --config Release -j$(nproc)
+
+    - name: Verify the cmake --install tree
+      # The install target is a separate distribution path from the tarball
+      # installer below; nothing else repeats it.
+      run: python3 tools/verify-install-tree.py
 
     - name: Pack release tarball (mirror release.yml)
       run: |
