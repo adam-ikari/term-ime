@@ -5,7 +5,7 @@ category: decision
 status: active
 tags: [input, escape, state-machine, app]
 created: "2026-12-11T08:44:52"
-updated: "2026-12-16T18:15:00"
+updated: "2026-12-18T19:33:12"
 ---
 
 <!-- compiled_truth -->
@@ -99,4 +99,10 @@ updated: "2026-12-16T18:15:00"
   kind: decision
   summary: "Ctrl+A 在 Escape/EscapeCSI 两种待定转义状态下都重新开始 chord 前缀（b38fb5d、3bd9564）"
   source: "2026-12-16 fuzz 与 SM 修复"
+  affects: [input-processor-lone-esc]
+
+- time: 2026-12-18T19:33:12
+  kind: evidence
+  summary: "2026-12-18：新增键盘状态机确定性 fuzzer（tests/fuzz_input.cpp，ctest 名 fuzz-input）。不变量：lone⇒in_escape、forward 必带数据、toggle 无数据、转义缓冲≤300、'~' 清空任何状态、Ctrl+A Space 必切换。变异验证：删掉 Prefix+Space 转移后 seed=1 报错；Release 5000 cases、ASan+UBSan 1000 cases clean。"
+  source: "本次巡检：fuzz-input"
   affects: [input-processor-lone-esc]
