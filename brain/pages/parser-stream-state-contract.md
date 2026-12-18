@@ -5,7 +5,7 @@ category: concept
 status: active
 tags: [parser, utf8, csi, osc]
 created: "2026-09-14T15:18:22"
-updated: "2026-12-16T01:06:58"
+updated: "2026-12-18T18:36:15"
 ---
 
 <!-- compiled_truth -->
@@ -92,4 +92,10 @@ C++ 的十六进制转义是贪婪的：`"\x1b7"` 是 U+01B7 而不是 ESC + '7'
   kind: decision
   summary: "origin mode（?6h/l）同时把滚动区重置为整屏（DECSTBM 的 xterm 语义），光标归位。测试 OriginModeResetsRegionToWholeScreen 固定；CprClampsToScrollRegionInOriginMode 改为先开 origin mode 再设区域"
   source: "2026-12-16 积压清理（Quadra 指派）"
+  affects: [parser-stream-state-contract]
+
+- time: 2026-12-18T18:36:15
+  kind: evidence
+  summary: "2026-12-18：新增 Parser+Screen 确定性字节流 fuzzer（tests/fuzz_parser.cpp，ctest 名 fuzz-parser）。随机切分 feed()、随机 resize，每步检查几何为正、光标在界内、全网格可读。Release 73k cases、ASan+UBSan 3k cases 均无失败。"
+  source: "本次巡检：fuzz-parser"
   affects: [parser-stream-state-contract]
