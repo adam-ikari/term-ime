@@ -97,6 +97,9 @@ def main():
                               capture_output=True, text=True)
         check("cmake --install succeeds", inst.returncode == 0, inst.stderr.strip()[-90:])
         check("bin/term-ime installed", (Path(prefix) / "bin" / "term-ime").exists())
+        # ti is the documented primary command; the tarball ships it and the
+        # install tree must agree.
+        check("bin/ti installed", (Path(prefix) / "bin" / "ti").exists())
         check("translations installed", (Path(prefix) / "share" / "term-ime" / "translations").is_dir())
         check("rime data installed", (Path(prefix) / "share" / "term-ime" / "rime-data").is_dir())
 
@@ -110,8 +113,9 @@ def main():
                 TERM="xterm-256color",
             )
             try:
-                os.execv(str(Path(prefix) / "bin" / "term-ime"),
-                         [str(Path(prefix) / "bin" / "term-ime")])
+                # Exec the documented short command, not the compatibility alias.
+                os.execv(str(Path(prefix) / "bin" / "ti"),
+                         [str(Path(prefix) / "bin" / "ti")])
             except Exception:
                 os._exit(127)
         fcntl.ioctl(fd, termios.TIOCSWINSZ, struct.pack("HHHH", 24, 80, 0, 0))

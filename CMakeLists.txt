@@ -322,6 +322,17 @@ install(TARGETS term-ime
     RUNTIME DESTINATION bin
 )
 
+# `ti` is the primary command name (README); the release tarball ships both
+# names but this install path only shipped term-ime, so a cmake --install user
+# never got the documented short command. Relative symlink so the tree stays
+# relocatable; DESTDIR is honoured for packagers.
+install(CODE [[
+    set(link "$ENV{DESTDIR}${CMAKE_INSTALL_PREFIX}/bin/ti")
+    file(REMOVE "${link}")
+    file(CREATE_LINK term-ime "${link}" SYMBOLIC)
+    message(STATUS "Installing: ${link}")
+]])
+
 install(DIRECTORY data/translations DESTINATION share/term-ime)
 
 # License texts must travel with an installed copy: the binary statically links
