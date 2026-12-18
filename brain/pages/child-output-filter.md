@@ -5,7 +5,7 @@ category: decision
 status: active
 tags: [terminal, parser, renderer, alt-screen, multiplexer]
 created: "2026-12-11T14:23:24"
-updated: "2026-12-11T14:23:40"
+updated: "2026-12-18T21:19:44"
 ---
 
 <!-- compiled_truth -->
@@ -26,8 +26,12 @@ term-ime 自己拥有外层屏幕、滚动区和 origin mode；子进程（vim �
 
 - `Parser` 在 `?1049h`（以及 47/1047）时 `Screen::push_alternate(clear)`，在 `?1049l` 时 `pop_alternate()`；`?1048h/l` 只存取光标。主屏内容在子进程退出后真的恢复。
 - alt-screen 退出被过滤后，Renderer 置 `shell_restored_`；App 在本块解析完后 `redraw_shell(*screen_)` 重画恢复的主屏。
-- 过滤器跟踪 OSC/DCS/SOS/PM/APC 字符串体：字符串里出现的同名字节不改写，只认终止符（OSC 为 BEL 或 ST，其余为 ST）。
-- 跨 chunk 的不完整 CSI 继续放在 `pending_csi_`（上限 4096），等下一块补齐再决定丢弃或转发。
+- 过滤器跟踪 OSC/DCS/SOS/PM/APC 字符串体。终止语义以真实终端为准（tmux 实测）：
+  - BEL 只终止 OSC；DCS/SOS/PM/APC 里 BEL 是正文。
+  - ST 是 `ESC \`，也是 8-bit `0x9C` 与 UTF-8 形式的 `C2 9C`。
+  - 字符串体按 UTF-8 解码：`0x9C` 作为多字节字符的续字节时是正文（`东` = `E4 B8 9C`），不是 ST。
+  - 字符串里的 ESC 不是正文：真实终端在 ESC 处结束字符串并开始新转义序列。过滤器先补一个 ST 关掉外层字符串，再把后续字节按正常序列过滤，所以 `?1049l` 仍会被丢弃。
+- 跨 chunk 的不完整 CSI 放在 `pending_csi_`（上限 4096），等下一块补齐再决定丢弃或转发；字符串体里 chunk 末尾的 ESC 同样等下一块。
 
 ## 为什么
 
@@ -35,9 +39,10 @@ term-ime 自己拥有外层屏幕、滚动区和 origin mode；子进程（vim �
 
 ## 验证
 
-- gtest：`ParserAlternateScreenRestoresPrimary`、`AlternateScreenSurvivesResize`、`PrivateMode1048SavesCursorOnly`。
+- gtest：`ParserAlternateScreenRestoresPrimary`、`AlternateScreenSurvivesResize`、`PrivateMode1048SavesCursorOnly`；字符串终止语义：`ParserOscBodyDoesNotEndOnUtf8ContinuationByte`、`ParserBelDoesNotEndDcs`、`ParserEscInsideStringStartsANewSequence`、`ParserUtf8EncodedStTerminatesString`。
 - e2e `tests/test_display_config.py`：真 PTY 里让 shell 打印 `1049h` + `2J` + 标记 + `1049l`，断言外层流里没有 1049、alt 内容到达、退出后主屏标记被重画。两条断言都做过回退验证：回退 Parser 处理 → 主屏断言失败；回退过滤 → 转发断言失败。
-- 未验证：真实终端上的像素结果；8-bit ST（0x9C）不识别，遇到时停留在字符串态（只影响过滤，不会改写内容）。
+- e2e 字符串终止（2026-12-18）：`printf '\033]0;t\234\033[?1049l'`（8-bit ST 终止）与 `printf '\033]0;u\033[?1049l'`（未终止 OSC）都不得把 `?1049l` 漏进外层流。旧二进制 30/32、新二进制 32/32。
+- 未验证：真实终端上的像素结果。
 
 
 ## Timeline
@@ -52,4 +57,10 @@ term-ime 自己拥有外层屏幕、滚动区和 origin mode；子进程（vim �
   kind: decision
   summary: Rewrote compiled_truth to the new best understanding
   source: "2026-12-11 未完成功能轮"
+  affects: [child-output-filter]
+
+- time: 2026-12-18T21:19:44
+  kind: decision
+  summary: Rewrote compiled_truth to the new best understanding
+  source: brain update-truth
   affects: [child-output-filter]
