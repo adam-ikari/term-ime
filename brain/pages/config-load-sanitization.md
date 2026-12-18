@@ -5,7 +5,7 @@ category: decision
 status: active
 tags: [config, robustness, rime]
 created: "2026-09-16T05:03:10"
-updated: "2026-10-10T16:44:31"
+updated: "2026-12-18T19:50:35"
 ---
 
 <!-- compiled_truth -->
@@ -90,4 +90,10 @@ LogLevelIsSanitized / CandidateBarPositionIsSanitized / **OneWrongTypedKeyDoesNo
   kind: decision
   summary: "消毒覆盖到全部键：坏类型按缺省并留一条 note，不再有任何 j.value() 抛出点"
   source: "2026-10-10 修复轮"
+  affects: [config-load-sanitization]
+
+- time: 2026-12-18T19:50:35
+  kind: evidence
+  summary: "2026-12-18：新增 AppConfig::load/save 确定性 fuzzer（tests/fuzz_config.cpp，ctest 名 fuzz-config）。检查单键坏值不得丢其他键、sanitized 字段在合法范围、save→load 往返一致、垃圾字节不抛；Release 2000 rounds、ASan+UBSan 500 rounds clean，未发现缺陷。"
+  source: "本次巡检：fuzz-config"
   affects: [config-load-sanitization]
