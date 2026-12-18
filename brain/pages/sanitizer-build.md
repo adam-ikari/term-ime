@@ -5,7 +5,7 @@ category: decision
 status: active
 tags: [ci, testing, asan, ubsan, cmake]
 created: "2026-12-11T14:23:24"
-updated: "2026-12-16T18:00:06"
+updated: "2026-12-18T15:54:22"
 ---
 
 <!-- compiled_truth -->
@@ -54,4 +54,10 @@ UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1
   kind: decision
   summary: "ASan+UBSan 复跑 158/158 通过（2026-12-16），无泄漏/UB 报告"
   source: "2026-12-16 build-asan 全量 ctest"
+  affects: [sanitizer-build]
+
+- time: 2026-12-18T15:54:22
+  kind: evidence
+  summary: "2026-12-18 巡检：build-asan 按当前 HEAD 重建后 ctest 169/169 通过（530.83 s），无泄漏、无 UB 报告；Release 同日也是 169/169（89.37 s）。"
+  source: "本次巡检实录（build-asan + ctest）"
   affects: [sanitizer-build]

@@ -5,7 +5,7 @@ category: decision
 status: active
 tags: [cmake, install, packaging, ci]
 created: "2026-10-10T11:45:21"
-updated: "2026-12-18T13:04:59"
+updated: "2026-12-18T15:54:22"
 ---
 
 <!-- compiled_truth -->
@@ -93,4 +93,10 @@ ci.yml 里，正是 release 能绕开全部 e2e 的结构原因。
   kind: decision
   summary: "tests 闸门补上 aarch64 ctest：release.yml tests job 改双 arch matrix，e2e 用 if: matrix.e2e 仍限 x86_64（46d9ada）；ci.yml build job 同期加双 arch matrix（10ea8c7）。此前「只覆盖 x86_64」的结论作废"
   source: "2026-12-18 aarch64 闸门"
+  affects: [install-target-incomplete]
+
+- time: 2026-12-18T15:54:22
+  kind: evidence
+  summary: "2026-12-18 巡检：cmake --install 到临时前缀实测，树里混进 ftxui 头文件/静态库与 gtest/gmock 的头文件、.a、pkgconfig（vendored 子项目默认开 INSTALL）。显式 FTXUI_ENABLE_INSTALL=OFF、INSTALL_GTEST=OFF 后，安装树只剩 bin/term-ime 与 share/term-ime（48 文件），与「只交付应用」的口径一致。"
+  source: "本次巡检实录（cmake --install /tmp/termime-inst2）"
   affects: [install-target-incomplete]
