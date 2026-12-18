@@ -132,6 +132,31 @@ def main():
         check("alt: primary view repainted after ?1049l", any("PRIMARY_MARK" in l for l in lines))
         tmux("kill-server")
         shutil.rmtree(home, ignore_errors=True)
+
+        # ---- 4. settings overlay: fullscreen panel, then the shell view back ----
+        home = tempfile.mkdtemp(prefix="tmux-outer-")
+        lines = start(home)
+        send("C-a", "s")
+        lines = wait_text("界面语言", seconds=10)
+        check("panel: opens over the shell", any("界面语言" in l for l in lines))
+        send("Escape")
+        time.sleep(1.0)
+        lines = capture()
+        check("panel: closes and the shell prompt is back", any(l.strip().endswith("$") for l in lines))
+        tmux("kill-server")
+        shutil.rmtree(home, ignore_errors=True)
+
+        # ---- 5. outer resize: the bar follows the new last row ----
+        home = tempfile.mkdtemp(prefix="tmux-outer-")
+        lines = start(home)
+        tmux("resize-window", "-t", "t", "-x", "40", "-y", "20")
+        time.sleep(1.5)
+        lines = capture()
+        bar = lines[19]
+        check("resize: bar moved to the new last row", "EN" in bar or "切换" in bar, repr(bar.strip()[:60]))
+        check("resize: shell area is above the bar", any(l.strip().endswith("$") for l in lines[:19]))
+        tmux("kill-server")
+        shutil.rmtree(home, ignore_errors=True)
     finally:
         tmux("kill-server")
 
