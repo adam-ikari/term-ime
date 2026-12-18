@@ -66,6 +66,15 @@ def wait_text(needle, seconds=60, rows=ROWS):
     return capture(rows)
 
 
+def wait_settled(needle, seconds=10, rows=ROWS):
+    """Poll a row/needle that appears only after a repaint, not after a sleep.
+
+    The fixed sleeps this replaces raced the repaint on a loaded runner and
+    would have made the check flaky in CI.
+    """
+    return wait_text(needle, seconds=seconds, rows=rows)
+
+
 def start(home, config=None, rows=ROWS):
     cfg_dir = os.path.join(home, ".config", "term-ime")
     os.makedirs(cfg_dir, exist_ok=True)
@@ -127,8 +136,7 @@ def main():
         bar = lines[ROWS - 1]
         check("alt: bar survived the child's ?1049h", "切换" in bar or "EN" in bar, repr(bar.strip()[:60]))
         send("printf '\\033[?1049l'", "Enter")
-        time.sleep(1.0)
-        lines = capture()
+        lines = wait_settled("PRIMARY_MARK")
         check("alt: primary view repainted after ?1049l", any("PRIMARY_MARK" in l for l in lines))
         tmux("kill-server")
         shutil.rmtree(home, ignore_errors=True)
@@ -140,8 +148,7 @@ def main():
         lines = wait_text("界面语言", seconds=10)
         check("panel: opens over the shell", any("界面语言" in l for l in lines))
         send("Escape")
-        time.sleep(1.0)
-        lines = capture()
+        lines = wait_settled("$")
         check("panel: closes and the shell prompt is back", any(l.strip().endswith("$") for l in lines))
         tmux("kill-server")
         shutil.rmtree(home, ignore_errors=True)
@@ -187,8 +194,7 @@ def main():
         lines = wait_text("OWNX")
         check("child ?6l does not move the outer origin", lines[1].startswith("OWNX"), repr(lines[1][:20]))
         send("printf '\\033c'", "Enter")  # RIS
-        time.sleep(0.8)
-        lines = capture()
+        lines = wait_settled("切换")
         check("child RIS does not reset the outer screen",
               any("EN" in l or "切换" in l for l in lines[:2]))
         send("printf '\\033[5;10r'; seq 1 20", "Enter")
