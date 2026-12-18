@@ -295,7 +295,52 @@ void Renderer::forward_output(const char* data, size_t len) {
             continue;
         }
 
+        // Normal-state UTF-8 continuation count, so a raw C1 introducer byte is
+        // not confused with the continuation byte of a character.
+        if (utf8_left_ > 0) {
+            if (c >= 0x80 && c <= 0xBF) {
+                out.push_back(scan[i]);
+                --utf8_left_;
+                ++i;
+                continue;
+            }
+            utf8_left_ = 0;  // invalid continuation: resync on this byte
+        }
+
         if (c != 0x1b) {
+            // C1 string introducers, raw or UTF-8 (C2 9D). The outer terminal
+            // decodes both as OSC/DCS/..., so the filter must track the body
+            // here too or it loses ownership of what follows the string.
+            if (c == 0xC2 && i + 1 >= scan.size()) {
+                // A UTF-8 C1 introducer split across chunks: the next byte
+                // decides between a string introducer and an ordinary C2 xx
+                // character. Hold the lead byte (same buffer as a split CSI).
+                hold_pending(i);
+                break;
+            }
+            const uint8_t next_byte = i + 1 < scan.size() ? static_cast<uint8_t>(scan[i + 1]) : 0;
+            if (c == 0xC2 && (next_byte == 0x90 || next_byte == 0x98 || next_byte == 0x9D || next_byte == 0x9E ||
+                              next_byte == 0x9F)) {
+                in_string_ = true;
+                string_bel_terminates_ = (next_byte == 0x9D);
+                string_utf8_left_ = 0;
+                string_utf8_cp_ = 0;
+                out.append(scan, i, 2);
+                i += 2;
+                continue;
+            }
+            if (c == 0x90 || c == 0x98 || c == 0x9D || c == 0x9E || c == 0x9F) {
+                in_string_ = true;
+                string_bel_terminates_ = (c == 0x9D);
+                string_utf8_left_ = 0;
+                string_utf8_cp_ = 0;
+                out.push_back(scan[i]);
+                ++i;
+                continue;
+            }
+            if (c >= 0xC2 && c <= 0xF4) {
+                utf8_left_ = (c <= 0xDF) ? 1 : (c <= 0xEF) ? 2 : 3;
+            }
             out.push_back(scan[i]);
             if (c == '\n' && last_row > 0 && cur_row_ < shell_bottom) {
                 ++cur_row_;

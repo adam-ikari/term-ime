@@ -277,6 +277,21 @@ def run_string_terminator_case():
         out = s.read(0.6)
         check("string: unterminated OSC still filters ?1049l",
               b"\x1b[?1049l" not in out)
+        # C1 introducers are strings for the outer terminal too (tmux decodes
+        # C2 9D as OSC). The filter must track them and close them with ST
+        # before dropping the CSI that follows, or the outer terminal stays in
+        # the string and swallows everything after. The ST right after the
+        # introducer is the observable: without tracking there is none.
+        s.send(b"printf '\\302\\235\\033[?1049l'\r")  # C2 9D = UTF-8 OSC
+        time.sleep(0.8)
+        out = s.read(0.6)
+        check("string: UTF-8 C1 OSC closed with ST, ?1049l filtered",
+              b"\x1b[?1049l" not in out and b"\xc2\x9d\x1b\\" in out)
+        s.send(b"printf '\\235\\033[?1049l'\r")  # raw 8-bit OSC
+        time.sleep(0.8)
+        out = s.read(0.6)
+        check("string: 8-bit C1 OSC closed with ST, ?1049l filtered",
+              b"\x1b[?1049l" not in out and b"\x9d\x1b\\" in out)
     finally:
         s.close()
 

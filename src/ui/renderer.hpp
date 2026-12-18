@@ -74,6 +74,10 @@ class Renderer {
     bool string_bel_terminates_ = false;
     int string_utf8_left_ = 0;
     char32_t string_utf8_cp_ = 0;
+    // Normal-state UTF-8 continuation count. A raw C1 string introducer
+    // (0x9D, ...) is also a valid continuation byte, so a single C1 byte only
+    // opens a string when it stands alone rather than inside a character.
+    int utf8_left_ = 0;
     bool shell_restored_ = false;
 
     // Signature of the last-rendered status bar (mode). When the IME is
@@ -95,9 +99,10 @@ class Renderer {
     // bytes. The bar-dirty scan uses it to detect relative moves (CSI A/B) and
     // from-cursor erases (J=1 / K=1) that land on the status-bar row.
     int cur_row_ = 1;
-    // A CSI sequence (ESC [, optional parameters, no final byte) cut off at the
-    // end of a forward_output() chunk, carried into the next call so a sequence
-    // split across chunks is still scanned for bar-clobbering.
+    // Bytes cut off at the end of a forward_output() chunk, carried into the
+    // next call: a CSI sequence (ESC [, optional parameters, no final byte), a
+    // lone ESC inside a string, or a C2 lead byte whose follower decides
+    // whether it is a C1 string introducer.
     std::string pending_csi_;
 
     void render_element(const ui::Element& element);
