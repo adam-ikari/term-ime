@@ -12,7 +12,19 @@ on:
 
 jobs:
   build:
-    runs-on: ubuntu-latest
+    # 两个 arch 跑同一套步骤：aarch64 过去只有 release.yml 的编译 + 静态链接
+    # 检查，ctest 从没在 ARM64 上跑过。矩阵复用这段 steps，不另抄一份 YAML。
+    # e2e 仍只在 x86_64 的 ubuntu-latest 上跑（它需要 PTY，见下面的 e2e job）。
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x86_64
+            runner: ubuntu-latest
+          - arch: aarch64
+            # GitHub 给公开仓库的免费 ARM64 runner，release.yml 已在用。
+            runner: ubuntu-22.04-arm
+    runs-on: ${{ matrix.runner }}
 
     steps:
     - uses: actions/checkout@v4
