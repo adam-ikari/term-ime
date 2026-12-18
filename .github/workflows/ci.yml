@@ -279,6 +279,25 @@ jobs:
         test ! -f "$P/bin/ti" || { echo "ERROR: installed something anyway"; exit 1; }
         echo "OK: install-api-failure-test passed"
 
+    - name: Installer explains a missing xz instead of failing inside tar
+      # The tarball is .tar.xz since v1.2.1, and minimal images (Alpine/BusyBox)
+      # have no xz. The check runs before any download, so a PATH without xz is
+      # enough to exercise it -- and the message must name the fix, not just die.
+      run: |
+        set -euo pipefail
+        MINBIN="$(mktemp -d)"
+        for b in bash env uname mktemp grep sed cat curl tar sha256sum; do
+          ln -s "$(command -v "$b")" "$MINBIN/$b"
+        done
+        if env PATH="$MINBIN" bash website/static/install.sh --version v9.9.9 \
+             --prefix "$(mktemp -d)" 2>/tmp/no-xz.log; then
+          echo "ERROR: installer continued without xz"
+          exit 1
+        fi
+        grep -q "'xz' is required" /tmp/no-xz.log || { echo "ERROR: no xz diagnosis"; exit 1; }
+        grep -q "apt install xz-utils" /tmp/no-xz.log || { echo "ERROR: no Debian hint"; exit 1; }
+        echo "OK: install-no-xz-test passed"
+
     - name: Installer refuses to skip checksum on network errors
       # A flaky TLS read used to be indistinguishable from "no sidecar
       # published", silently downgrading an integrity check to nothing. Only a
