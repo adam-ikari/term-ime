@@ -364,6 +364,14 @@ void Screen::resize(int rows, int cols) {
     if (cols <= 0)
         cols = 80;
 
+    // A same-size resize must not touch the grid. The narrowing heal below
+    // blanks a wide left half sitting in the last copied column, but at the
+    // current margin that cell may be a legitimate lone left half (a direct put
+    // that did not fit), and pop_alternate() calls resize() unconditionally --
+    // it was destroying that cell on every alt-screen exit.
+    if (rows == rows_ && cols == cols_)
+        return;
+
     // Copy the overlapping top-left region instead of blanking the grid: a
     // real terminal keeps its content when the window changes size.
     std::vector<std::vector<Cell>> next(rows, std::vector<Cell>(cols));
