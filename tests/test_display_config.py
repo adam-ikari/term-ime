@@ -320,6 +320,42 @@ def run_c1_csi_case():
         s.close()
 
 
+def run_exit_hang_case():
+    """A shell that ignores SIGTERM must not hang term-ime on exit.
+
+    ~Pty used to waitpid(pid, 0) after SIGTERM, so a shell that trapped TERM
+    kept the whole app alive forever (monkey finding F2). The observable is the
+    app process itself: after the quit chord it must exit within the 2 s grace
+    plus a margin, and with status 0.
+    """
+    shell = tempfile.NamedTemporaryFile("w", prefix="stubborn-shell-", suffix=".sh", delete=False)
+    # HUP too: closing the master half hangs the pty up, and a shell that only
+    # ignored TERM would die of the hangup before the exit path is tested.
+    # It lives exactly as long as its parent, so a failed run leaves nothing
+    # behind once the test kills the app.
+    shell.write("#!/bin/sh\nparent=$PPID\ntrap '' TERM HUP\n"
+                "while kill -0 \"$parent\" 2>/dev/null; do sleep 0.1; done\n")
+    shell.close()
+    os.chmod(shell.name, 0o755)
+    s = Session({"shell": shell.name})
+    try:
+        ok, _ = s.wait_for(rb"\^A")
+        check("hang: ready", ok)
+        s.send(b"\x01\x03")  # quit chord
+        status = None
+        end = time.time() + 5.0
+        while time.time() < end:
+            wpid, st = os.waitpid(s.pid, os.WNOHANG)
+            if wpid == s.pid:
+                status = os.WEXITSTATUS(st) if os.WIFEXITED(st) else -os.WTERMSIG(st)
+                break
+            time.sleep(0.05)
+        check("hang: exits within 5 s despite a SIGTERM-ignoring shell", status == 0, f"status={status}")
+    finally:
+        s.close()
+        os.unlink(shell.name)
+
+
 def run_query_case():
     """CPR is answered from the shadow model; OSC colour queries pass through.
 
@@ -428,6 +464,7 @@ def main():
     run_chord_close_case()
     run_string_terminator_case()
     run_c1_csi_case()
+    run_exit_hang_case()
     run_query_case()
     run_query_during_settings_case()
 
