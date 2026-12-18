@@ -177,7 +177,28 @@ def main():
         tmux("kill-server")
         shutil.rmtree(home, ignore_errors=True)
 
-        # ---- 7. 20-row terminal: the panel is exactly full height ----
+        # ---- 7. sequences the child may not impose on the outer terminal ----
+        # The filter's contract (child-output-filter): the child may not change
+        # the outer origin mode, scroll region or reset it. Here the outer is a
+        # real VT interpreter, so a leaked sequence has a visible effect.
+        home = tempfile.mkdtemp(prefix="tmux-outer-")
+        start(home, {"candidate_bar_position": "top"})
+        send("printf '\\033[?6l\\033[1;1HOWNX'", "Enter")
+        lines = wait_text("OWNX")
+        check("child ?6l does not move the outer origin", lines[1].startswith("OWNX"), repr(lines[1][:20]))
+        send("printf '\\033c'", "Enter")  # RIS
+        time.sleep(0.8)
+        lines = capture()
+        check("child RIS does not reset the outer screen",
+              any("EN" in l or "切换" in l for l in lines[:2]))
+        send("printf '\\033[5;10r'; seq 1 20", "Enter")
+        lines = wait_text("20")
+        check("child DECSTBM does not shrink the outer region",
+              any(l.strip() == "20" for l in lines[11:]))
+        tmux("kill-server")
+        shutil.rmtree(home, ignore_errors=True)
+
+        # ---- 8. 20-row terminal: the panel is exactly full height ----
         # The frame is as tall as the terminal, so a shell scroll region left
         # in place made the last line feed scroll its top border away. The
         # top border is the observable.

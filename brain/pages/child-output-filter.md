@@ -5,7 +5,7 @@ category: decision
 status: active
 tags: [terminal, parser, renderer, alt-screen, multiplexer]
 created: "2026-12-11T14:23:24"
-updated: "2026-12-18T22:57:49"
+updated: "2026-12-19T00:38:53"
 ---
 
 <!-- compiled_truth -->
@@ -81,4 +81,10 @@ term-ime 自己拥有外层屏幕、滚动区和 origin mode；子进程（vim �
   kind: evidence
   summary: "2026-12-18：补 C1 CSI。raw 0x9B 与 UTF-8 C2 9B 也是 CSI，外层终端会执行；过滤器原先只认 ESC [，子进程用 C1 terminfo 发 ?1049l 就能绕过备用屏保护。现在 CSI 解析统一从三种引导符进入（ESC[ / 0x9B / C2 9B），跨 chunk 仍走 pending。e2e：两种形式的 ?1049l 都不得出现在外层流；旧二进制 35/37、新二进制 37/37。"
   source: "本次巡检：test_display_config.py"
+  affects: [child-output-filter]
+
+- time: 2026-12-19T00:38:53
+  kind: evidence
+  summary: "2026-12-18：tmux 外层验证补三条越权序列：子进程发 ?6l / RIS / CSI 5;10r 后，外层 origin 不跟着动（CUP 1;1 仍落第 2 行）、RIS 不重置屏幕（栏还在）、滚动区仍是 term-ime 的（seq 1 20 的最后一行在第 11 行以下）。变异：去掉 ?6 丢弃规则后 origin 用例失败（19/20），还原 20/20。"
+  source: "本次巡检：test_outer_terminal_tmux.py"
   affects: [child-output-filter]
