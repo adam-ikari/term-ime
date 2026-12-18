@@ -102,6 +102,14 @@ def main():
         check("bin/ti installed", (Path(prefix) / "bin" / "ti").exists())
         check("translations installed", (Path(prefix) / "share" / "term-ime" / "translations").is_dir())
         check("rime data installed", (Path(prefix) / "share" / "term-ime" / "rime-data").is_dir())
+        # The binary statically links third-party code and ships LGPL/Apache
+        # data: the licence texts must travel with the installed copy.
+        check("LICENSE installed", (Path(prefix) / "share" / "term-ime" / "LICENSE").exists())
+        licenses = Path(prefix) / "share" / "term-ime" / "LICENSES"
+        check("LICENSES/ installed", licenses.is_dir() and any(licenses.iterdir()))
+        rime = Path(prefix) / "share" / "term-ime" / "rime-data"
+        check("rime-data per-file grants installed",
+              (rime / "LICENSE").exists() and (rime / "LICENSE-schemas.txt").exists())
 
         pid, fd = pty.fork()
         if pid == 0:
