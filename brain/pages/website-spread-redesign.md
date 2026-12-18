@@ -5,7 +5,7 @@ category: decision
 status: active
 tags: [website, 传播, 文案]
 created: "2026-09-23T04:02:42"
-updated: "2026-12-18T13:11:03"
+updated: "2026-12-18T15:24:54"
 ---
 
 <!-- compiled_truth -->
@@ -114,4 +114,10 @@ updated: "2026-12-18T13:11:03"
   kind: reversal
   summary: "硬约束「预编译仅 x86_64」作废：release.yml 已产 x86_64/aarch64，aarch64 自 46d9ada/10ea8c7 起跑 ctest；商业合作页 LoongArch/SW64 无条件支持声明同步改为「源码编译、尚未验证」"
   source: 0a74aeb website/docs/commercial.mdx
+  affects: [website-spread-redesign]
+
+- time: 2026-12-18T15:24:54
+  kind: evidence
+  summary: "国产系统验证（2026-12-18，x86_64 容器）：openEuler 24.03 LTS SP4 源码构建通过、ctest 169/169；麒麟 V10 SP3 与 UOS Server 20 可运行完全静态二进制，但系统自带 GCC 7.3 缺 <filesystem>，源码构建失败。商业合作页「已适配」改为「可源码编译运行（需 GCC 8+）、尚未正式适配与验证」，记录见 website/docs/domestic-os.mdx"
+  source: "dev-ghost 派发、quadra 裁决 2/2；本次 Docker 实测"
   affects: [website-spread-redesign]
