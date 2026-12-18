@@ -1,6 +1,6 @@
 # Brain Index
 
-_Auto-generated. Last updated 2026-12-18T13:20:07.402Z._
+_Auto-generated. Last updated 2026-12-18T13:28:42.823Z._
 
 - [branch-release-governance](pages/branch-release-governance.md) — category: decision | tags: [release, ci, branching] | 分支与发布的治理（2026-10-13 起生效）。
 - [candidate-bar-contract](pages/candidate-bar-contract.md) — category: decision | tags: [ui, candidates, rime, config] | ## 约束

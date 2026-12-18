@@ -5,7 +5,7 @@ category: decision
 status: active
 tags: [terminal, parser, renderer, alt-screen, multiplexer]
 created: "2026-12-11T14:23:24"
-updated: "2026-12-18T21:19:44"
+updated: "2026-12-18T21:28:42"
 ---
 
 <!-- compiled_truth -->
@@ -63,4 +63,10 @@ term-ime 自己拥有外层屏幕、滚动区和 origin mode；子进程（vim �
   kind: decision
   summary: Rewrote compiled_truth to the new best understanding
   source: brain update-truth
+  affects: [child-output-filter]
+
+- time: 2026-12-18T21:28:42
+  kind: evidence
+  summary: "2026-12-18：ASan+UBSan 下 Utf8Test 83 例、五个 fuzzer（parser/input/screen/settings/config）各 2000 例干净；字符串状态机吃不可信字节的路径无内存/UB 报告。"
+  source: "本次巡检：build-asan 验证"
   affects: [child-output-filter]
