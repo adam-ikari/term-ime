@@ -43,10 +43,10 @@ def tmux(*args, **kw):
                           capture_output=True, text=True, **kw)
 
 
-def capture():
+def capture(rows=ROWS):
     out = tmux("capture-pane", "-p", "-t", "t").stdout
     lines = out.splitlines()
-    return lines + [""] * (ROWS - len(lines))
+    return lines + [""] * (rows - len(lines))
 
 
 def send(*keys, literal=False):
@@ -56,17 +56,17 @@ def send(*keys, literal=False):
     tmux(*(args + list(keys)))
 
 
-def wait_text(needle, seconds=60):
+def wait_text(needle, seconds=60, rows=ROWS):
     end = time.time() + seconds
     while time.time() < end:
-        lines = capture()
+        lines = capture(rows)
         if any(needle in line for line in lines):
             return lines
         time.sleep(0.2)
-    return capture()
+    return capture(rows)
 
 
-def start(home, config=None):
+def start(home, config=None, rows=ROWS):
     cfg_dir = os.path.join(home, ".config", "term-ime")
     os.makedirs(cfg_dir, exist_ok=True)
     with open(os.path.join(cfg_dir, "config.json"), "w") as f:
@@ -74,10 +74,10 @@ def start(home, config=None):
     tmux("kill-server")
     cmd = ("env HOME=%s XDG_CONFIG_HOME=%s/.config XDG_DATA_HOME=%s/.local/share "
            "SHELL=/bin/sh %s" % (home, home, home, BIN))
-    tmux("new-session", "-d", "-s", "t", "-x", str(COLS), "-y", str(ROWS), cmd)
+    tmux("new-session", "-d", "-s", "t", "-x", str(COLS), "-y", str(rows), cmd)
     tmux("set", "-g", "status", "off")
-    tmux("resize-window", "-t", "t", "-x", str(COLS), "-y", str(ROWS))
-    return wait_text("[EN]")
+    tmux("resize-window", "-t", "t", "-x", str(COLS), "-y", str(rows))
+    return wait_text("[EN]", rows=rows)
 
 
 def main():
@@ -146,15 +146,47 @@ def main():
         tmux("kill-server")
         shutil.rmtree(home, ignore_errors=True)
 
-        # ---- 5. outer resize: the bar follows the new last row ----
+        # ---- 5. the settings panel's position must not depend on the bar ----
+        # render_settings turns origin mode off before drawing the fullscreen
+        # overlay; with a top bar origin mode is otherwise on, so a missing
+        # toggle would shift the whole panel down one row (and cut its bottom).
+        def panel_first_row(config):
+            home = tempfile.mkdtemp(prefix="tmux-outer-")
+            start(home, config)
+            send("C-a", "s")
+            lines = wait_text("界面语言", seconds=10)
+            tmux("kill-server")
+            shutil.rmtree(home, ignore_errors=True)
+            rows = [idx for idx, line in enumerate(lines) if "╭" in line]
+            return rows[0] if rows else None
+
+        bottom_row = panel_first_row({})
+        top_row = panel_first_row({"candidate_bar_position": "top"})
+        check("panel: same row with the bar on top", bottom_row is not None and bottom_row == top_row,
+              "bottom=%s top=%s" % (bottom_row, top_row))
+
+        # ---- 6. outer resize: the bar follows the new last row ----
         home = tempfile.mkdtemp(prefix="tmux-outer-")
         lines = start(home)
         tmux("resize-window", "-t", "t", "-x", "40", "-y", "20")
         time.sleep(1.5)
-        lines = capture()
+        lines = capture(rows=20)
         bar = lines[19]
         check("resize: bar moved to the new last row", "EN" in bar or "切换" in bar, repr(bar.strip()[:60]))
         check("resize: shell area is above the bar", any(l.strip().endswith("$") for l in lines[:19]))
+        tmux("kill-server")
+        shutil.rmtree(home, ignore_errors=True)
+
+        # ---- 7. 20-row terminal: the panel is exactly full height ----
+        # The frame is as tall as the terminal, so a shell scroll region left
+        # in place made the last line feed scroll its top border away. The
+        # top border is the observable.
+        home = tempfile.mkdtemp(prefix="tmux-outer-")
+        start(home, rows=20)
+        send("C-a", "s")
+        lines = wait_text("界面语言", seconds=10, rows=20)
+        check("20 rows: panel keeps its top border", any("╭" in l for l in lines[:20]))
+        check("20 rows: panel keeps its bottom border", any("╰" in l for l in lines[:20]))
         tmux("kill-server")
         shutil.rmtree(home, ignore_errors=True)
     finally:

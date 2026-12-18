@@ -468,9 +468,13 @@ void Renderer::redraw_shell(const Screen& screen) {
         ws.ws_row = 24;
         ws.ws_col = 80;
     }
-    // The settings overlay may have left origin mode off; the row addressing
-    // below is region-relative whenever the bar is on top.
-    set_origin_mode(bar_on_top_);
+    // The settings overlay resets the margins and may have left origin mode
+    // off; the row addressing below is region-relative whenever the bar is on
+    // top, so re-assert the whole layout first.
+    if (ws.ws_row > 1)
+        apply_layout(ws.ws_row);
+    else
+        set_origin_mode(bar_on_top_);
     // Clear the scroll region (the shell area), repaint each cell from the
     // Screen grid, then move the cursor to where the Screen thinks it is. The
     // bar is repainted separately by render_candidates().
@@ -734,6 +738,11 @@ void Renderer::render_settings(ui::SettingsState& state) {
     // The overlay covers the whole terminal; with a top bar origin mode has to
     // be off so ESC[H is the real home and the panel is not shifted down a row.
     set_origin_mode(false);
+    // The panel owns every row, so the shell's scroll region must not clip it:
+    // the frame is exactly full height on a 20-row terminal, and the line feed
+    // after its last-but-one row scrolled the top border away. redraw_shell
+    // re-asserts the region when the panel closes.
+    printf("\x1b[r");
     // Clear screen and render
     printf("\x1b[2J\x1b[H");
     std::string output = ftxui_screen.ToString();
