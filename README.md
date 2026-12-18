@@ -200,9 +200,10 @@ tests/
 └── test_ime_contract.cpp  # ImeEngine 公开契约测试
 ```
 
-端到端测试是 11 个 python 套件（`tests/test_*_e2e.py` 与 `tests/test_fuzzy_pinyin.py`
-等），跑真实二进制 + PTY + 一次性 HOME —— CI 跑的是这批，不是上面的 gtest。
-详见 [TESTING.md](TESTING.md)。分支与发布怎么走见 [BRANCHING.md](BRANCHING.md)。
+端到端测试是一批 python 套件（清单在 `tools/run-e2e.sh`，含 `tests/test_*_e2e.py`、
+`test_fuzzy_pinyin.py` 等），跑真实二进制 + PTY + 一次性 HOME —— CI 跑的是这批，
+不是上面的 gtest。详见 [TESTING.md](TESTING.md)。分支与发布怎么走见
+[BRANCHING.md](BRANCHING.md)。
 
 ## 开发
 
@@ -227,19 +228,26 @@ make build
 cd build && ctest --output-on-failure
 ```
 
+端到端（真实 PTY，发布前必跑）:
+
+```bash
+./tools/run-e2e.sh          # 全部套件；可给套件名跑子集
+```
+
 ### 测试覆盖
 
-- **UTF-8 测试**: ASCII/中文/Emoji 编解码
-- **配置测试**: 默认配置、JSON 序列化
-- **IME 状态测试**: 候选词结构、状态枚举
+- **UTF-8 测试**: ASCII/中文/Emoji 编解码、宽字符与字符串终止语义
+- **配置测试**: 默认配置、JSON 序列化、加载侧消毒
+- **IME 契约测试**: `ImeEngine` 公开接口（input/select/cancel/paging 等）
+- **确定性 fuzz**: Parser+Screen、InputProcessor、配置、Screen API、设置面板、候选栏布局
 
 ## CI/CD
 
 项目使用 GitHub Actions 自动构建和测试：
 
-- 每次 push 和 PR 自动触发
-- 构建并运行单元测试
-- 代码格式检查（clang-format）
+- PR 触发（2026-10-13 起 push 不再重复跑）；打 tag 走 release.yml，发布前有 tests 闸门
+- 构建并运行单元测试（x86_64 + aarch64 矩阵）与 e2e
+- 代码格式检查（clang-format，非阻塞）
 
 ## 功能列表
 
@@ -257,10 +265,11 @@ cd build && ctest --output-on-failure
 - [x] 进入/退出时清屏
 - [x] 单元测试框架
 - [x] CI/CD 自动构建
-- [x] SGR 16 色支持(前景/背景/加亮/反显)
+- [x] SGR 颜色(16/256/24bit 真彩，前景/背景/加亮/反显/斜体/下划线)
 - [x] ED/EL 擦除(清屏/清行)
-- [ ] 更多转义序列支持(如 SGR 自查询、OSC 透传)
-- [ ] 主题切换
+- [x] OSC/DA 查询透传给真实终端，CPR/DSR 由影子屏幕自答
+- [x] 滚动区(DECSTBM)、插入/删除行、备用屏往返
+- 主题切换：2026-09 放弃，不再排期（见 roadmap）
 
 ## 许可证
 
