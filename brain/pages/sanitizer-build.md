@@ -5,7 +5,7 @@ category: decision
 status: active
 tags: [ci, testing, asan, ubsan, cmake]
 created: "2026-12-11T14:23:24"
-updated: "2026-12-18T15:54:22"
+updated: "2026-12-18T17:51:07"
 ---
 
 <!-- compiled_truth -->
@@ -60,4 +60,10 @@ UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1
   kind: evidence
   summary: "2026-12-18 巡检：build-asan 按当前 HEAD 重建后 ctest 169/169 通过（530.83 s），无泄漏、无 UB 报告；Release 同日也是 169/169（89.37 s）。"
   source: "本次巡检实录（build-asan + ctest）"
+  affects: [sanitizer-build]
+
+- time: 2026-12-18T17:51:07
+  kind: evidence
+  summary: "2026-12-18 巡检：e2e 也放到 ASan+UBSan 二进制下跑（tools/run-e2e-asan.sh，原子换入、退出还原）。30 分钟上限内 12/14 套件通过、无 sanitizer 报告；test_punctuation / test_paste_delivery 卡在启动就绪门（ASan 启动更慢，不是内存错误），test_fuzzy_pinyin 被上限截断。ASan 下 fuzz_drive 的存活探针会误报 no repaint（首键落在慢启动窗口），不能当缺陷。结论：sanitizer 闸门仍是 build-asan 的 ctest；e2e+ASan 只作人工巡检。"
+  source: "本次巡检实录（/tmp/e2e-asan.log）"
   affects: [sanitizer-build]
