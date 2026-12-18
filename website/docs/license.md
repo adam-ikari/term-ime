@@ -13,7 +13,7 @@ term-ime 的源码以 **MIT License**（`Copyright (c) 2026 adam-ikari`）发布
 
 | 组件 | 版本 | 许可 | 版权方 |
 |------|------|------|--------|
-| librime（fork `librime-stl`） | 1.17.0（`92c5ec05`） | BSD-3-Clause | RIME Developers |
+| librime（fork `librime-stl`） | 1.17.0（`76e17aee`） | BSD-3-Clause | RIME Developers |
 | OpenCC | 1.1.9 | Apache-2.0 | BYVoid/OpenCC |
 | └ bundled marisa | 0.2.6 | BSD-2-Clause **或** LGPL-2.1-or-later（双授权，本项目取 BSD-2） | Susumu Yata |
 | └ rapidjson（头文件） | 1.1.0 | MIT | THL A29 Limited / Milo Yip |
@@ -138,6 +138,6 @@ Homebrew tap 在 **v1.1.6** 起停用。Termux/Android 在 2026-10-02 彻底删�
 - **Apache-2.0**（OpenCC 库与数据）：附 Apache-2.0 全文；若上游有 `NOTICE`，一并附上。
 - **LGPL-3.0**（`luna_pinyin.dict.yaml`、`essay.txt`、`opencc/emoji*`、`pinyin.yaml`、`luna_pinyin*.schema.yaml`）：附 LGPL-3.0 全文，并提供对应源码（数据文件本身即源码，随包已提供；修改过的地方——`luna_pinyin.dict.yaml` 转简体去重、`essay.txt` 转简体去重、schema 改 `opencc_config`——需标注）。
 
-三条分发路径都随附许可文本：release tarball 根目录下是 `LICENSE`（本项目 MIT）与 `LICENSES/`（19 个第三方许可全文，由 `tools/collect-licenses.sh` 在打包前从 vendored 依赖重新生成）；`install.sh` 会把它们装到 `$PREFIX/share/term-ime/`（`cmake --install` 同理）。`rime-data/` 自身带两份声明——`LICENSE`（词库，来自 `deps/librime/dict/`）与 `LICENSE-schemas.txt`（方案，来自本仓库 `data/rime-data/`）——随应用一起落盘，而不是只在解包瞬间可见。
+三条分发路径都随附许可文本：release tarball 根目录下是 `LICENSE`（本项目 MIT）与 `LICENSES/`（第三方许可全文，由 `tools/collect-licenses.sh` 在打包前从 vendored 依赖重新生成）；`install.sh` 会把它们装到 `$PREFIX/share/term-ime/`（`cmake --install` 同理）。`rime-data/` 自身带两份声明——`LICENSE`（词库，来自 `deps/librime/dict/`）与 `LICENSE-schemas.txt`（方案，来自本仓库 `data/rime-data/`）——随应用一起落盘，而不是只在解包瞬间可见。
 
 完整源码（含所有 submodule 的许可文件）在 [github.com/adam-ikari/term-ime](https://github.com/adam-ikari/term-ime) 与 [github.com/adam-ikari/librime-stl](https://github.com/adam-ikari/librime-stl)。
