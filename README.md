@@ -124,7 +124,7 @@ ti
     {"id": "zh-Hans", "name": "简体中文", "schema": "luna_pinyin_simp", "enabled": true}
   ],
   "active_language": "zh-Hans",
-  "log_level": "warn"
+  "log_level": "info"
 }
 ```
 
