@@ -5,7 +5,7 @@ category: concept
 status: active
 tags: [testing, pty, harness]
 created: "2026-09-15T03:17:45"
-updated: "2026-12-17T16:59:55"
+updated: "2026-12-18T18:17:27"
 ---
 
 <!-- compiled_truth -->
@@ -474,4 +474,10 @@ EIO（不是空 EOF），即 term-ime 死在打开设置面板的过程中。旧
   kind: evidence
   summary: "测试不要拿进程环境当可用 fd：STDERR_FILENO 在输出重定向到文件时是普通文件，epoll 拒绝（uv_poll_start 返回 EPERM），EventLoopWatchTest 因此随调用方式红/绿。改用管道，并把普通文件断言为拒绝（1e4061a）"
   source: 1e4061a
+  affects: [e2e-harness-contract]
+
+- time: 2026-12-18T18:17:27
+  kind: evidence
+  summary: "2026-12-18 负载复现尝试：test_settings_panel_e2e 在 6 核 yes 负载下连跑 50 次，2 次失败，都是 Startup 的 [EN] 轮询 30s 超时（之后面板仍能打开），不是 2026-10-12 那次「子进程在开面板时死亡」的形状。真实 flake 仍未复现；30s 启动门在重负载下会先耗尽。"
+  source: "本次巡检：/tmp/repro_panel_flake.sh"
   affects: [e2e-harness-contract]
