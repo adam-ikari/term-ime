@@ -146,6 +146,13 @@ jobs:
         npm ci
         npm run build
 
+    - name: Check the font subset covers every rendered character
+      # A new Chinese character in the copy falls back to another font and
+      # breaks the site's uniform glyphs; the subset is generated, so it must be
+      # re-checked whenever the text changes.
+      working-directory: website
+      run: node scripts/font-subset.mjs check
+
   lint:
     runs-on: ubuntu-latest
 

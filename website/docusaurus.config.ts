@@ -15,12 +15,12 @@ const config: Config = {
   organizationName: 'adam-ikari',
   projectName: 'term-ime',
 
-  onBrokenLinks: 'warn',
+  onBrokenLinks: 'throw',
   // Formerly the top-level onBrokenMarkdownLinks; Docusaurus v4 removes that
   // spelling, and the build warns on every run until this shape is used.
   markdown: {
     hooks: {
-      onBrokenMarkdownLinks: 'warn',
+      onBrokenMarkdownLinks: 'throw',
     },
   },
 
