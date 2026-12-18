@@ -5,7 +5,7 @@ category: decision
 status: active
 tags: [terminal, parser, architecture, query]
 created: "2026-09-17T15:26:24"
-updated: "2026-12-16T00:43:17"
+updated: "2026-12-18T16:27:23"
 ---
 
 <!-- compiled_truth -->
@@ -28,7 +28,7 @@ updated: "2026-12-16T00:43:17"
 
 - OSC 字符串体不写内部网格，但字节原样转发（parser 的 swallow 只是不落格）。
 - 设置面板打开时 on_pty_data 只 feed parser、不 forward_output：面板是覆盖层。
-- 已知限制：IME 组合态下非方向键 escape 会被丢掉。未处理。
+- 组合态下未认领的转义序列整条转发给子进程（2026-12-18 实测：Delete、Home、F1、Alt-x 都到达子进程；方向键/PageUp/PageDown 在有候选页时由 IME 翻页消费，没有候选页时同样转发，见 6534dfa）。
 
 ## 为什么记录
 
@@ -67,4 +67,10 @@ updated: "2026-12-16T00:43:17"
   kind: evidence
   summary: "设置面板打开时也自答查询：面板是覆盖层，不转发 shell 输出，但子进程在等 6n 的答案，面板开着不能把它冻住。App::answer_parser_queries 在两个分支共用，回复写入子进程 pty 并立即 flush。e2e tests/test_display_config.py query-in-panel 用例：查询在面板已打开后发出，未修复二进制实测 FAIL、修复后 PASS"
   source: "2026-12-16 积压清理（Quadra 指派）"
+  affects: [passthrough-query-architecture]
+
+- time: 2026-12-18T16:27:23
+  kind: decision
+  summary: "「组合态下非方向键 escape 会被丢掉」的已知限制作废：实测 Delete/Home/F1/Alt-x 均整条转发给子进程（6534dfa 之后），只有有候选页时的翻页键归 IME。"
+  source: "2026-12-18 巡检：PTY 探针 + od 实测"
   affects: [passthrough-query-architecture]
