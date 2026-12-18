@@ -5,7 +5,7 @@ category: reference
 status: active
 tags: [aarch64, cross-compile, qemu, testing]
 created: "2026-12-19T02:49:53"
-updated: "2026-12-19T03:34:17"
+updated: "2026-12-19T06:25:07"
 ---
 
 <!-- compiled_truth -->
@@ -62,4 +62,10 @@ updated: "2026-12-19T03:34:17"
   kind: decision
   summary: Rewrote compiled_truth to the new best understanding
   source: brain update-truth
+  affects: [aarch64-cross-build-qemu]
+
+- time: 2026-12-19T06:25:07
+  kind: evidence
+  summary: "2026-12-19：StringBody 重构后 aarch64（qemu）全量 ctest 182/182 通过（258.57 s，-j4）。"
+  source: "本次巡检：aarch64 ctest"
   affects: [aarch64-cross-build-qemu]
