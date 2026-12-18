@@ -65,6 +65,10 @@
 
 **运行**: `./tools/run-e2e.sh`（全套，含重试与 FLAKY 汇总）；单套 `python3 tests/<name>.py`
 
+> ASan 巡检用 `./tools/run-e2e-asan.sh`（换入 build-asan 的二进制，退出还原）。
+> **不是闸门**：ASan 下启动更慢，部分套件的就绪门会超时，`test_fuzzy_pinyin`
+> 也可能超出合理的运行上限。sanitizer 的正式闸门是 `build-asan` 上的 ctest。
+
 断言用 `check(name, ok, detail)`，不是裸 `assert` —— 因为要打印失败细节并累计
 通过数，裸 `assert` 在 `-O` 下还会被优化掉。
 
