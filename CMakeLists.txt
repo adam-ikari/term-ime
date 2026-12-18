@@ -39,6 +39,12 @@ endif()
 # ============================================================
 # Dependencies
 # ============================================================
+# The install tree is the application, not a development SDK: the vendored
+# UI/test libraries must not drop their headers, archives and pkg-config files
+# next to our binary. spdlog and json already default to no-install as
+# subprojects; ftxui and googletest default to install, so turn them off.
+set(FTXUI_ENABLE_INSTALL OFF CACHE BOOL "" FORCE)
+set(INSTALL_GTEST OFF CACHE BOOL "" FORCE)
 add_subdirectory(deps/ftxui)
 add_subdirectory(deps/spdlog)
 add_subdirectory(deps/json)
