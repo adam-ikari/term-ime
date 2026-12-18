@@ -5,7 +5,7 @@ category: decision
 status: active
 tags: [terminal, parser, renderer, alt-screen, multiplexer]
 created: "2026-12-11T14:23:24"
-updated: "2026-12-18T21:28:42"
+updated: "2026-12-18T22:21:11"
 ---
 
 <!-- compiled_truth -->
@@ -69,4 +69,10 @@ term-ime 自己拥有外层屏幕、滚动区和 origin mode；子进程（vim �
   kind: evidence
   summary: "2026-12-18：ASan+UBSan 下 Utf8Test 83 例、五个 fuzzer（parser/input/screen/settings/config）各 2000 例干净；字符串状态机吃不可信字节的路径无内存/UB 报告。"
   source: "本次巡检：build-asan 验证"
+  affects: [child-output-filter]
+
+- time: 2026-12-18T22:21:11
+  kind: evidence
+  summary: "2026-12-18：补 C1 引导的字符串跟踪。过滤器原先只认 ESC 引导的 OSC/DCS/...；外层终端把 raw C1（0x9D）与 UTF-8 C1（C2 9D）也当字符串打开，过滤器不知道，字符串里的 ESC 之后整条 CSI 被丢掉，外层终端收不到结束符，后续输出被吞。现在普通状态记 UTF-8 续字节数（raw C1 只在字符外才是引导符，C2 跨 chunk 留 pending 等下一字节），进入字符串同步「BEL 只终止 OSC」。e2e：C2 9D / raw 0x9D 后跟 ?1049l，断言出现补救 ST 且不漏 ?1049l；旧二进制 32/34、新二进制 34/34。"
+  source: "本次巡检：test_display_config.py"
   affects: [child-output-filter]
