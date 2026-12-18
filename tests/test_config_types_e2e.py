@@ -46,12 +46,12 @@ def strip_ansi(data: bytes) -> str:
 
 
 class Session:
-    def __init__(self) -> None:
+    def __init__(self, config=None) -> None:
         self.home = tempfile.mkdtemp(prefix="cfgtypes-")
         config_dir = os.path.join(self.home, ".config", "term-ime")
         os.makedirs(config_dir, exist_ok=True)
         with open(os.path.join(config_dir, "config.json"), "w") as fh:
-            json.dump(CONFIG, fh, indent=2)
+            json.dump(CONFIG if config is None else config, fh, indent=2)
         self.log = os.path.join(self.home, ".cache", "term-ime", "term-ime.log")
         env = dict(os.environ)
         env.update(
@@ -180,6 +180,28 @@ def main() -> int:
         reported = all(k in note for k in ("show_mode_indicator", "fuzzy_groups"))
         results.append(("ignored keys are named in the log", reported))
         print("  [%s] log note: %r" % ("PASS" if reported else "FAIL", note or "<none>"))
+    finally:
+        s.close()
+
+    # 3. A missing rime data directory is a broken install, not a crash or a
+    #    hang: the app still paints, [拼] still toggles, and letters reach the
+    #    shell instead of vanishing into a dead IME session.
+    user_dir = tempfile.mkdtemp(prefix="cfgtypes-user-")
+    s = Session({"rime_shared_data_dir": "/nonexistent-term-ime-rime-data",
+                 "rime_user_data_dir": user_dir})
+    try:
+        ready = s.wait_for(r"\[EN\]|\[拼\]", seconds=90.0)
+        results.append(("broken rime data: app still starts", ready))
+        print("  [%s] broken rime data: app still starts" % ("PASS" if ready else "FAIL"))
+        s.send(b"\x01 ")  # Chinese mode
+        chinese = s.wait_for(r"\[拼\]", seconds=8.0)
+        results.append(("broken rime data: [拼] still toggles", chinese))
+        print("  [%s] broken rime data: [拼] still toggles" % ("PASS" if chinese else "FAIL"))
+        s.send(b"echo BROKEN_RIME_KEY")
+        time.sleep(0.8)
+        typed = "BROKEN_RIME_KEY" in strip_ansi(s.read(1.0))
+        results.append(("broken rime data: letters reach the shell", typed))
+        print("  [%s] broken rime data: letters reach the shell" % ("PASS" if typed else "FAIL"))
     finally:
         s.close()
 
