@@ -5,7 +5,7 @@ category: decision
 status: active
 tags: [terminal, parser, renderer, alt-screen, multiplexer]
 created: "2026-12-11T14:23:24"
-updated: "2026-12-18T22:21:11"
+updated: "2026-12-18T22:57:49"
 ---
 
 <!-- compiled_truth -->
@@ -74,5 +74,11 @@ term-ime 自己拥有外层屏幕、滚动区和 origin mode；子进程（vim �
 - time: 2026-12-18T22:21:11
   kind: evidence
   summary: "2026-12-18：补 C1 引导的字符串跟踪。过滤器原先只认 ESC 引导的 OSC/DCS/...；外层终端把 raw C1（0x9D）与 UTF-8 C1（C2 9D）也当字符串打开，过滤器不知道，字符串里的 ESC 之后整条 CSI 被丢掉，外层终端收不到结束符，后续输出被吞。现在普通状态记 UTF-8 续字节数（raw C1 只在字符外才是引导符，C2 跨 chunk 留 pending 等下一字节），进入字符串同步「BEL 只终止 OSC」。e2e：C2 9D / raw 0x9D 后跟 ?1049l，断言出现补救 ST 且不漏 ?1049l；旧二进制 32/34、新二进制 34/34。"
+  source: "本次巡检：test_display_config.py"
+  affects: [child-output-filter]
+
+- time: 2026-12-18T22:57:49
+  kind: evidence
+  summary: "2026-12-18：补 C1 CSI。raw 0x9B 与 UTF-8 C2 9B 也是 CSI，外层终端会执行；过滤器原先只认 ESC [，子进程用 C1 terminfo 发 ?1049l 就能绕过备用屏保护。现在 CSI 解析统一从三种引导符进入（ESC[ / 0x9B / C2 9B），跨 chunk 仍走 pending。e2e：两种形式的 ?1049l 都不得出现在外层流；旧二进制 35/37、新二进制 37/37。"
   source: "本次巡检：test_display_config.py"
   affects: [child-output-filter]
