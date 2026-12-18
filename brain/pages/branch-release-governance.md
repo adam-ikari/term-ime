@@ -5,7 +5,7 @@ category: decision
 status: active
 tags: [release, ci, branching]
 created: "2026-10-13T02:36:06"
-updated: "2026-10-13T03:56:22"
+updated: "2026-12-18T23:25:13"
 ---
 
 <!-- compiled_truth -->
@@ -33,7 +33,7 @@ GitHub Ruleset `protect-main-release-lines`（id 24965586）锁 master/release/p
 
 | workflow | 触发 | 跑什么 |
 |---|---|---|
-| ci.yml Build and Test | **仅 PR，且不限目标分支**（2026-10-13 起 push 不再触发；初版过滤了 `[master, main]`，当天实测 master→release 的同步 PR 一条 check 都不跑而放宽 —— 发布收尾 PR 恰恰最该被测） | build、ctest、11 套 e2e、website build、lint、install-test |
+| ci.yml Build and Test | **仅 PR，且不限目标分支**（2026-10-13 起 push 不再触发；初版过滤了 `[master, main]`，当天实测 master→release 的同步 PR 一条 check 都不跑而放宽 —— 发布收尾 PR 恰恰最该被测） | build、ctest、全部 e2e、website build、lint、install-test |
 | release.yml Release | tag `v*` + dispatch | 双 arch 构建 + tests 闸门（ctest + e2e）→ 发包；tag 含 `-` → 标 prerelease |
 | website.yml Deploy | push master 且 `website/**` 有改动 | Pages 部署（部署不是测试，不在门里） |
 
@@ -80,4 +80,10 @@ GitHub Ruleset `protect-main-release-lines`（id 24965586）锁 master/release/p
   kind: decision
   summary: "同步受保护分支的姿势定稿：从目标分支切 helper 分支 cherry-pick 后发 PR。两条实测教训：(1) head 为默认分支(master)的 PR 不触发 pull_request 事件——#3/#4/#6/#7 四次零 check，与触发过滤器无关；(2) rebase 合并产生的复制历史与原始历史在 merge-base 两侧 add/add 同名文件，直接 master→release PR 必然冲突（#6/#7 CONFLICTING）。#8/#9 改用 helper 分支（sync/align-release、sync/align-pre-release）后 CI 全绿、rebase 合并成功，四分支 tree 对齐 ba4fe116。"
   source: "2026-10-13 分支对齐收尾"
+  affects: [branch-release-governance]
+
+- time: 2026-12-18T23:25:13
+  kind: decision
+  summary: Rewrote compiled_truth to the new best understanding
+  source: brain update-truth
   affects: [branch-release-governance]

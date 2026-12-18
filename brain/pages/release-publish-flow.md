@@ -5,7 +5,7 @@ category: concept
 status: active
 tags: [release, ci]
 created: "2026-09-29T00:41:51"
-updated: "2026-11-10T08:08:30"
+updated: "2026-12-18T23:25:13"
 ---
 
 <!-- compiled_truth -->
@@ -28,7 +28,7 @@ updated: "2026-11-10T08:08:30"
 
 ## 发布前该跑而 CI 不跑的
 
-**CI 自 2026-10-13 起仅 PR 触发**（push master 不再跑测试）：合并前的 PR run 是那次改动的 CI 证据。发布门另有两道 —— `release.yml` 的 tests 闸门（2026-10-12 起，`611f486`）在干净环境跑 `ctest` + 全部 e2e（11 套），绿了 `release` job 才发包；本地预跑仍保留（双保险）：`ctest` + `./tools/run-e2e.sh`（见 `e2e-harness-contract`；本机 load 高的时候启动就绪门会超时，那是测量假象，不是缺陷）。
+**CI 自 2026-10-13 起仅 PR 触发**（push master 不再跑测试）：合并前的 PR run 是那次改动的 CI 证据。发布门另有两道 —— `release.yml` 的 tests 闸门（2026-10-12 起，`611f486`）在干净环境跑 `ctest` + 全部 e2e，绿了 `release` job 才发包；本地预跑仍保留（双保险）：`ctest` + `./tools/run-e2e.sh`（见 `e2e-harness-contract`；本机 load 高的时候启动就绪门会超时，那是测量假象，不是缺陷）。
 
 **e2e 套件失败会自动重试一次**（2026-10-13 起，`run-e2e.sh`）：重试才过打印 `FLAKY` 不静默、退出 0；连挂两次非零退出 —— 下面这条判据的自动化形态。
 
@@ -131,4 +131,10 @@ updated: "2026-11-10T08:08:30"
   kind: evidence
   summary: "v1.2.1 发布：tarball 换 xz 上线（latest=v1.2.1，非 prerelease）。下载 6.3→4.8MB(−23%，实测 x86_64 4778584B)。注意：tag 推送触发的 release.yml run 三个依赖 job（build-linux x2 + tests）全绿，但 GitHub 未调度 release job，run 判 failure 且无法 rerun（fix 应为一次性调度故障，workflow 结构与两次成功的 v1.2.0/v1.1.9 逐字节一致，仅 files: glob 从 .tar.gz 改 .tar.xz）。手动兜底：gh run download 取双 arch 产物→sha256 自洽→解包跑通（非公经济等候选完好）→gh release create + upload 分步建 release（一次性 create 带全资产会撞 uploads.github.com 408 超时，应按资产逐个 upload）。"
   source: "2026-11-10 v1.2.1 发布"
+  affects: [release-publish-flow]
+
+- time: 2026-12-18T23:25:13
+  kind: decision
+  summary: Rewrote compiled_truth to the new best understanding
+  source: brain update-truth
   affects: [release-publish-flow]
