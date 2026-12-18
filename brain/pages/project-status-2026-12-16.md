@@ -2,10 +2,10 @@
 id: project-status-2026-12-16
 title: "项目状态总结（2026-12-16）"
 category: project
-status: active
+status: archived
 tags: [status, summary, backlog]
 created: "2026-12-16T08:15:49"
-updated: "2026-12-16T08:16:11"
+updated: "2026-12-18T18:05:53"
 ---
 
 <!-- compiled_truth -->
@@ -52,4 +52,10 @@ term-ime 当前 master 处于「可发布」状态：单元测试 154 项、CTes
   kind: decision
   summary: Rewrote compiled_truth to the new best understanding
   source: "2026-12-16 会话收尾"
+  affects: [project-status-2026-12-16]
+
+- time: 2026-12-18T18:05:53
+  kind: reversal
+  summary: "被 project-status-2026-12-18 取代"
+  source: brain archive-page
   affects: [project-status-2026-12-16]
