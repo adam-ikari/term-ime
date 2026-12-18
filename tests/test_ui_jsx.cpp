@@ -1,9 +1,12 @@
 #include "ui/jsx.hpp"
 #include "ui/components.hpp"
 #include "util/i18n.hpp"
+#include "util/utf8.hpp"
 #include "ime/engine.hpp"
+#include <cstdint>
 #include <ftxui/screen/screen.hpp>
 #include <iostream>
+#include <string>
 #include <vector>
 
 using namespace ui;
@@ -201,6 +204,103 @@ int main() {
     for (size_t at; (at = blanked.find("›")) != std::string::npos;)
         blanked.replace(at, 3, " ");
     expect_eq("candidates keep their columns when the arrows leave", blanked, quiet);
+
+    // Test 9: deterministic layout fuzz. The bar is the one place a candidate
+    // list becomes a single line of cells, so whatever the width and whatever
+    // the texts (CJK, emoji, combining marks), the rendered row must never be
+    // wider than the terminal, must draw exactly the prefix FitCandidateBar
+    // decided on, and must be deterministic. The 10/20/30-column e2e cases
+    // cannot enumerate the boundaries this walks.
+    std::cout << "Test 9: MainBar Layout Fuzz\n";
+    struct Rng {
+        uint64_t s;
+        uint64_t next() {
+            s ^= s << 13;
+            s ^= s >> 7;
+            s ^= s << 17;
+            return s;
+        }
+        unsigned below(unsigned n) { return n ? static_cast<unsigned>(next() % n) : 0; }
+    } rng{0x9e3779b97f4a7c15ULL};
+    const std::vector<std::u32string> pool = {U"", U"你", U"你好", U"你好世界", U"a", U"abcde",
+                                              U"中a文b", U"😀", U"😀你", U"e\u0301", U"ＡＢＣ",
+                                              U"한", U"𠀀", U"长词长词长词长词长词"};
+    auto to_utf8 = [](const std::u32string& s) {
+        std::string out;
+        for (char32_t ch : s)
+            out += utf8::encode(ch);
+        return out;
+    };
+    auto render_row = [](const MainBarProps& props, int width) {
+        auto screen = ftxui::Screen::Create(ftxui::Dimension::Fixed(width), ftxui::Dimension::Fixed(1));
+        ftxui::Render(screen, MainBar(props));
+        std::string row = strip_sgr(screen.ToString());
+        const size_t nl = row.find('\n');
+        return nl == std::string::npos ? row : row.substr(0, nl);
+    };
+    int fuzz_failures = 0;
+    auto expect_true = [&](const char* what, bool ok, int width, int iter) {
+        if (!ok) {
+            std::cout << "  FAIL " << what << " (width " << width << ", iter " << iter << ")\n";
+            ++fuzz_failures;
+        }
+    };
+    for (int iter = 0; iter < 500; ++iter) {
+        const int width = 1 + static_cast<int>(rng.below(160));
+        std::vector<Candidate> cs;
+        const int n = static_cast<int>(rng.below(12));
+        for (int i = 0; i < n; ++i) {
+            Candidate c;
+            c.text = pool[rng.below(static_cast<unsigned>(pool.size()))] +
+                     std::u32string(1, static_cast<char32_t>(U'0' + i % 10));
+            c.code = "x";
+            cs.push_back(c);
+        }
+        const std::string buffer(rng.below(8), 'a');
+        const std::string mode = rng.below(2) ? "拼" : "EN";
+        const int max_items = 1 + static_cast<int>(rng.below(9));
+        const bool show_mode = rng.below(2) != 0;
+        const MainBarProps props{.mode = mode,
+                                 .lang_name = "",
+                                 .candidates = cs,
+                                 .selected = 0,
+                                 .buffer = buffer,
+                                 .term_width = width,
+                                 .max_items = max_items,
+                                 .page_prev = rng.below(2) != 0,
+                                 .page_next = rng.below(2) != 0,
+                                 .show_mode_indicator = show_mode};
+
+        const std::string row = render_row(props, width);
+        expect_true("row fits the terminal", utf8::string_width(row) <= width, width, iter);
+        expect_true("render is deterministic", render_row(props, width) == row, width, iter);
+
+        // The displayed set is the selectable set: every candidate the fit
+        // keeps with full text must appear in the row, in order.
+        const CandidateBarFit fit = FitCandidateBar(std::max(1, width - page_hint_width()), mode, buffer,
+                                                    cs, max_items, show_mode);
+        expect_true("fit count within list", fit.count >= 0 && fit.count <= static_cast<int>(cs.size()),
+                    width, iter);
+        if (fit.text_cols == 0) {
+            size_t at = 0;
+            for (int i = 0; i < fit.count; ++i) {
+                const std::string text = to_utf8(cs[static_cast<size_t>(i)].text);
+                const size_t pos = row.find(text, at);
+                expect_true("drawn candidate is in the row, in order", pos != std::string::npos, width, iter);
+                if (pos == std::string::npos)
+                    break;
+                at = pos + text.size();
+            }
+        }
+
+        // More width never shows fewer candidates.
+        const CandidateBarFit wider = FitCandidateBar(std::max(1, width + 1 - page_hint_width()), mode, buffer,
+                                                      cs, max_items, show_mode);
+        expect_true("fit count is monotone in width", wider.count >= fit.count, width, iter);
+    }
+    if (fuzz_failures == 0)
+        std::cout << "  500 random layouts clean\n";
+    g_failures += fuzz_failures;
 
     if (g_failures)
         std::cout << g_failures << " check(s) FAILED\n";
