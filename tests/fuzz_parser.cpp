@@ -101,9 +101,42 @@ void run_case(uint64_t seed, int rows, int cols, int bytes, int max_rows, int ma
         check(screen.cursor_col() >= 0 && screen.cursor_col() < screen.cols(),
               "cursor col in bounds", seed, screen.rows(), screen.cols());
         // Touch every cell: ASan catches an out-of-bounds grid index here.
-        for (int r = 0; r < screen.rows(); ++r)
-            for (int c = 0; c < screen.cols(); ++c)
-                (void)screen.get(r, c);
+        // Two semantic invariants ride along, which a crash-only check would
+        // miss: every stored codepoint is a Unicode scalar, and a wide-pair
+        // right half (wide, empty glyph) only exists directly after the left
+        // half that carries its glyph. put/erase/resize all maintain the pair
+        // contract; a violation means one path left half a character behind.
+        bool scalars_ok = true;
+        bool pairs_ok = true;
+        for (int r = 0; r < screen.rows() && scalars_ok && pairs_ok; ++r) {
+            for (int c = 0; c < screen.cols(); ++c) {
+                const Cell cell = screen.get(r, c);
+                if (cell.ch > 0x10ffff || (cell.ch >= 0xd800 && cell.ch <= 0xdfff)) {
+                    scalars_ok = false;
+                    break;
+                }
+                if (cell.wide && cell.ch == 0) {
+                    const Cell left = c > 0 ? screen.get(r, c - 1) : Cell{};
+                    if (c == 0 || !(left.wide && left.ch != 0)) {
+                        pairs_ok = false;
+                        break;
+                    }
+                }
+                // The other direction: `wide` on a glyph cell means it owns the
+                // next column, so a right half must follow -- except at the
+                // right margin, where a direct put that did not fit may leave
+                // the left half alone.
+                if (cell.wide && cell.ch != 0 && c + 1 < screen.cols()) {
+                    const Cell right = screen.get(r, c + 1);
+                    if (!(right.wide && right.ch == 0)) {
+                        pairs_ok = false;
+                        break;
+                    }
+                }
+            }
+        }
+        check(scalars_ok, "cell holds a Unicode scalar", seed, screen.rows(), screen.cols());
+        check(pairs_ok, "wide pair consistency", seed, screen.rows(), screen.cols());
 
         (void)parser.take_reply();  // replies must never grow without bound
         if (failures)
