@@ -5,7 +5,7 @@ category: decision
 status: active
 tags: [terminal, parser, renderer, alt-screen, multiplexer]
 created: "2026-12-11T14:23:24"
-updated: "2026-12-19T00:38:53"
+updated: "2026-12-19T06:06:06"
 ---
 
 <!-- compiled_truth -->
@@ -87,4 +87,10 @@ term-ime 自己拥有外层屏幕、滚动区和 origin mode；子进程（vim �
   kind: evidence
   summary: "2026-12-18：tmux 外层验证补三条越权序列：子进程发 ?6l / RIS / CSI 5;10r 后，外层 origin 不跟着动（CUP 1;1 仍落第 2 行）、RIS 不重置屏幕（栏还在）、滚动区仍是 term-ime 的（seq 1 20 的最后一行在第 11 行以下）。变异：去掉 ?6 丢弃规则后 origin 用例失败（19/20），还原 20/20。"
   source: "本次巡检：test_outer_terminal_tmux.py"
+  affects: [child-output-filter]
+
+- time: 2026-12-19T06:06:06
+  kind: evidence
+  summary: "2026-12-19：字符串体扫描收敛为 terminal::StringBody（src/terminal/string_body.hpp），Parser 与输出过滤器共用同一份 UTF-8 续字节/ST/BEL 规则，避免两处漂移；新增 4 个直接单测，CTest 182/182、test_display_config 39/39、全量 e2e 0 failed（5449888）。"
+  source: "本次巡检：共享状态机重构"
   affects: [child-output-filter]
