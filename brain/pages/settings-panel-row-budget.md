@@ -5,7 +5,7 @@ category: decision
 status: active
 tags: [ui, settings, i18n, ftxui]
 created: "2026-09-29T03:20:44"
-updated: "2026-12-18T20:28:06"
+updated: "2026-12-19T00:28:15"
 ---
 
 <!-- compiled_truth -->
@@ -66,4 +66,10 @@ updated: "2026-12-18T20:28:06"
   kind: evidence
   summary: "2026-12-18：新增 settings 状态机 fuzzer（tests/fuzz_settings.cpp，ctest 名 fuzz-settings）：随机配置 + 任意键值流，检查 focus_index∈[0,items.size()]、有 options 的项 selected_index 在界内、settings_apply 后 max_candidates∈[1,9] 且位置合法。变异验证：去掉 Down 的回绕后 seed=1 立即报 focus_index 越界；Release 2000 cases、ASan+UBSan 300 cases clean。"
   source: "本次巡检：fuzz-settings"
+  affects: [settings-panel-row-budget]
+
+- time: 2026-12-19T00:28:15
+  kind: evidence
+  summary: "2026-12-18：tmux 外层验证发现面板绘制被 shell 滚动区裁剪。面板按 ws_row 整屏画，外层却留着滚动区：24 行时最后一次换行滚动让面板整体上移一行（底栏配置首行 1、顶栏 2），20 行满高时顶部边框被滚出屏幕。修法：render_settings 先 CSI r 重置边距再画，redraw_shell 用 apply_layout 重新断言区域（87bed80）。tmux 检查底/顶栏面板首行一致（1 vs 2 → 2 vs 2），20 行两面边框完整。"
+  source: "本次巡检：test_outer_terminal_tmux.py"
   affects: [settings-panel-row-budget]
