@@ -2,6 +2,7 @@
 #include "util/utf8.hpp"
 #include "terminal/parser.hpp"
 #include "terminal/screen.hpp"
+#include "terminal/string_body.hpp"
 
 namespace {
 
@@ -328,6 +329,43 @@ TEST_F(Utf8Test, ParserUtf8EncodedStTerminatesString) {
     feed(parser, "\x1b]0;title\xC2\x9C");  // UTF-8 ST, as a UTF-8 child sends it
     feed(parser, "Y");
     EXPECT_EQ(row_text(screen, 0).substr(0, 1), "Y") << "C2 9C was not ST";
+}
+
+// ---- StringBody: the scanner shared by Parser and the output filter ----
+
+TEST_F(Utf8Test, StringBodyKeepsUtf8ContinuationBytes) {
+    terminal::StringBody body;
+    body.begin(true);  // OSC
+    for (uint8_t b : {0xE4, 0xB8, 0x9C})  // 东: the last byte is also 8-bit ST
+        EXPECT_EQ(body.feed(b), terminal::StringBody::Event::Body) << "byte " << std::hex << int(b);
+    EXPECT_EQ(body.feed(0x07), terminal::StringBody::Event::Terminated);
+}
+
+TEST_F(Utf8Test, StringBodyRecognizesBothStForms) {
+    terminal::StringBody body;
+    body.begin(true);
+    EXPECT_EQ(body.feed(0x9C), terminal::StringBody::Event::Terminated);
+    body.begin(true);
+    EXPECT_EQ(body.feed(0xC2), terminal::StringBody::Event::Body);
+    EXPECT_EQ(body.feed(0x9C), terminal::StringBody::Event::Terminated);  // UTF-8 ST
+}
+
+TEST_F(Utf8Test, StringBodyBelOnlyEndsOsc) {
+    terminal::StringBody body;
+    body.begin(false);  // DCS
+    EXPECT_EQ(body.feed(0x07), terminal::StringBody::Event::Body);
+    body.begin(true);  // OSC
+    EXPECT_EQ(body.feed(0x07), terminal::StringBody::Event::Terminated);
+}
+
+TEST_F(Utf8Test, StringBodyReportsEscAndResyncsOnBadContinuation) {
+    terminal::StringBody body;
+    body.begin(true);
+    EXPECT_EQ(body.feed(0x1B), terminal::StringBody::Event::Escape);
+    body.begin(true);
+    EXPECT_EQ(body.feed(0xE4), terminal::StringBody::Event::Body);
+    EXPECT_EQ(body.feed(0x07), terminal::StringBody::Event::Terminated)
+        << "a bad continuation resyncs on BEL instead of swallowing it";
 }
 
 TEST_F(Utf8Test, ParserWrapAtBottomScrolls) {

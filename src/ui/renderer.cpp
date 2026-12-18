@@ -244,28 +244,8 @@ void Renderer::forward_output(const char* data, size_t len) {
         //  - ESC is not body: a real terminal ends the string there and starts
         //    a new escape sequence, so the bytes after it must be filtered too.
         if (in_string_) {
-            const unsigned char b = c;
-            if (string_utf8_left_ > 0) {
-                if (b >= 0x80 && b <= 0xBF) {
-                    string_utf8_cp_ = (string_utf8_cp_ << 6) | (b & 0x3F);
-                    out.push_back(scan[i]);
-                    if (--string_utf8_left_ == 0 && string_utf8_cp_ == 0x9C)
-                        in_string_ = false;  // C2 9C: ST in its UTF-8 form
-                    ++i;
-                    continue;
-                }
-                string_utf8_left_ = 0;  // invalid continuation: resync on this byte
-            }
-            if (b >= 0xC2 && b <= 0xDF) {
-                string_utf8_left_ = 1;
-                string_utf8_cp_ = b & 0x1F;
-            } else if (b >= 0xE0 && b <= 0xEF) {
-                string_utf8_left_ = 2;
-                string_utf8_cp_ = b & 0x0F;
-            } else if (b >= 0xF0 && b <= 0xF4) {
-                string_utf8_left_ = 3;
-                string_utf8_cp_ = b & 0x07;
-            } else if (b == 0x1b) {
+            const auto event = string_body_.feed(static_cast<uint8_t>(scan[i]));
+            if (event == terminal::StringBody::Event::Escape) {
                 // ESC at the chunk end: wait for the byte that decides whether
                 // it is ST (ESC '\') or a new sequence.
                 if (i + 1 >= scan.size()) {
@@ -284,13 +264,10 @@ void Renderer::forward_output(const char* data, size_t len) {
                 out += "\x1b\\";
                 in_string_ = false;
                 continue;
-            } else if ((b == '\x07' && string_bel_terminates_) || b == 0x9C) {
-                out.push_back(scan[i]);
-                in_string_ = false;
-                ++i;
-                continue;
             }
             out.push_back(scan[i]);
+            if (event == terminal::StringBody::Event::Terminated)
+                in_string_ = false;
             ++i;
             continue;
         }
@@ -333,17 +310,13 @@ void Renderer::forward_output(const char* data, size_t len) {
             } else if (c == 0xC2 && (next_byte == 0x90 || next_byte == 0x98 || next_byte == 0x9D || next_byte == 0x9E ||
                                      next_byte == 0x9F)) {
                 in_string_ = true;
-                string_bel_terminates_ = (next_byte == 0x9D);
-                string_utf8_left_ = 0;
-                string_utf8_cp_ = 0;
+                string_body_.begin(next_byte == 0x9D);
                 out.append(scan, i, 2);
                 i += 2;
                 continue;
             } else if (c == 0x90 || c == 0x98 || c == 0x9D || c == 0x9E || c == 0x9F) {
                 in_string_ = true;
-                string_bel_terminates_ = (c == 0x9D);
-                string_utf8_left_ = 0;
-                string_utf8_cp_ = 0;
+                string_body_.begin(c == 0x9D);
                 out.push_back(scan[i]);
                 ++i;
                 continue;
@@ -372,9 +345,7 @@ void Renderer::forward_output(const char* data, size_t len) {
                 // String controls: pass the introducer, remember the body state.
                 if (next == ']' || next == 'P' || next == 'X' || next == '^' || next == '_') {
                     in_string_ = true;
-                    string_bel_terminates_ = (next == ']');
-                    string_utf8_left_ = 0;
-                    string_utf8_cp_ = 0;
+                    string_body_.begin(next == ']');
                     out.append(scan, i, 2);
                     i += 2;
                     continue;

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "../terminal/screen.hpp"
+#include "../terminal/string_body.hpp"
 #include "../ime/engine.hpp"
 #include "components.hpp"
 #include "settings.hpp"
@@ -67,13 +68,10 @@ class Renderer {
     bool bar_on_top_ = false;
     bool origin_mode_ = false;
     // Stream state carried across forward_output() chunks: an unterminated
-    // OSC/DCS-style string, whether BEL terminates it (OSC only), and how many
-    // continuation bytes of a UTF-8 title character are still expected (0x9C is
-    // both a continuation byte and 8-bit ST -- 东 is E4 B8 9C).
+    // OSC/DCS-style string, scanned by the same UTF-8-aware rules as the
+    // shadow Parser (string_body.hpp).
     bool in_string_ = false;
-    bool string_bel_terminates_ = false;
-    int string_utf8_left_ = 0;
-    char32_t string_utf8_cp_ = 0;
+    terminal::StringBody string_body_;
     // Normal-state UTF-8 continuation count. A raw C1 string introducer
     // (0x9D, ...) is also a valid continuation byte, so a single C1 byte only
     // opens a string when it stands alone rather than inside a character.
