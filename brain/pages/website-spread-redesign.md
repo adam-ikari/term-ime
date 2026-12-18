@@ -5,7 +5,7 @@ category: decision
 status: active
 tags: [website, 传播, 文案]
 created: "2026-09-23T04:02:42"
-updated: "2026-12-18T15:24:54"
+updated: "2026-12-18T20:33:26"
 ---
 
 <!-- compiled_truth -->
@@ -120,4 +120,10 @@ updated: "2026-12-18T15:24:54"
   kind: evidence
   summary: "国产系统验证（2026-12-18，x86_64 容器）：openEuler 24.03 LTS SP4 源码构建通过、ctest 169/169；麒麟 V10 SP3 与 UOS Server 20 可运行完全静态二进制，但系统自带 GCC 7.3 缺 <filesystem>，源码构建失败。商业合作页「已适配」改为「可源码编译运行（需 GCC 8+）、尚未正式适配与验证」，记录见 website/docs/domestic-os.mdx"
   source: "dev-ghost 派发、quadra 裁决 2/2；本次 Docker 实测"
+  affects: [website-spread-redesign]
+
+- time: 2026-12-18T20:33:26
+  kind: evidence
+  summary: "2026-12-18：字体子集补齐。上游确认为 jonz94/Sarasa-Gothic-Nerd-Fonts 的 v1.0.40-0 资产 sarasa-term-sc-nerd-font.zip（name 表：Sarasa Term SC Nerd Font，Version 1.0.40-0; Nerd Fonts 3.4.0），与仓库里的 woff2 完全同版本。取 regular/semibold/bold 三个 TTF 放 /tmp/stsn，npm run build 后 node scripts/font-subset.mjs write --src /tmp/stsn：清单 891→1192 字，站点渲染 965 字全覆盖，check 输出 OK；三个 woff2 从约 102 KB 涨到约 141 KB。以后不必再猜上游版本。"
+  source: "本次巡检：font-subset check 报缺字后定位上游并重建"
   affects: [website-spread-redesign]
