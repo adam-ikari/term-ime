@@ -495,3 +495,10 @@ add_executable(fuzz-input tests/fuzz_input.cpp)
 target_link_libraries(fuzz-input PRIVATE term-core)
 add_test(NAME fuzz-input COMMAND fuzz-input)
 
+# Config loader fuzzer: one corrupted key at a time must not discard the
+# others, sanitized fields stay in range, save/load round-trips, garbage bytes
+# never throw.
+add_executable(fuzz-config tests/fuzz_config.cpp)
+target_link_libraries(fuzz-config PRIVATE term-core)
+add_test(NAME fuzz-config COMMAND fuzz-config)
+
