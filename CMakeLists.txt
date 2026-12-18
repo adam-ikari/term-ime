@@ -509,3 +509,9 @@ add_executable(fuzz-screen tests/fuzz_screen.cpp)
 target_link_libraries(fuzz-screen PRIVATE term-terminal)
 add_test(NAME fuzz-screen COMMAND fuzz-screen)
 
+# Settings panel state machine fuzzer: focus/selection indices stay in range
+# under arbitrary key values, and settings_apply() leaves a usable config.
+add_executable(fuzz-settings tests/fuzz_settings.cpp)
+target_link_libraries(fuzz-settings PRIVATE term-core ftxui::dom ftxui::screen)
+add_test(NAME fuzz-settings COMMAND fuzz-settings)
+

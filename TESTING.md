@@ -17,7 +17,7 @@
 | `test_rime_data.cpp` | 词典数据目录解析 + 随包出货的 OpenCC/词库数据与许可 | 9 |
 | `test_event_loop.cpp` | libuv 事件循环 | 3 |
 | `test_pty_stall.cpp` | 出站队列溢出：连续前缀不变量（PTY 集成） | 3 |
-| **合计** | | **166**（另有 7 个手工测试二进制注册在 CTest：`ctest -N` 共 173 项） |
+| **合计** | | **166**（另有 8 个手工测试二进制注册在 CTest：`ctest -N` 共 174 项） |
 
 **运行**: `./build/term-ime-tests`（或 `ctest --test-dir build`）
 
