@@ -5,7 +5,7 @@ category: decision
 status: active
 tags: [website, 传播, 文案]
 created: "2026-09-23T04:02:42"
-updated: "2026-09-28T02:15:17"
+updated: "2026-12-18T13:11:03"
 ---
 
 <!-- compiled_truth -->
@@ -23,7 +23,7 @@ updated: "2026-09-28T02:15:17"
 
 **理由**：旧版是“功能清单 + 6 条场景”，读者 3 秒内抓不到痛点，也没有任何可复制转发的元素（无安装命令、无对比、无分享入口）。中文社区的转发动力来自痛点共鸣和一句话可复述的结论，硬核数字负责建立可信度——但可信度靠**可验证的事实**，不靠情绪化钩子。
 
-**硬约束（文案不得编造）**：单文件完全静态（本机构建 5.3 MB，`ldd` 显示 not a dynamic executable）；预编译仅 linux x86_64，其他架构需源码编译；一键安装 `curl -fsSL https://adam-ikari.github.io/term-ime/install.sh | bash`（默认 ~/.local，免 sudo）；librime 拼音 + 5 组独立模糊音开关；零 X / Wayland / D-Bus 依赖（事实成立，但表述见上面的禁用句式）；MIT。
+**硬约束（文案不得编造）**：单文件完全静态（本机构建 5.3 MB，`ldd` 显示 not a dynamic executable）；预编译 linux x86_64 与 aarch64，其他架构（含 LoongArch、SW64）需源码编译且尚未验证；一键安装 `curl -fsSL https://adam-ikari.github.io/term-ime/install.sh | bash`（默认 ~/.local，免 sudo）；librime 拼音 + 5 组独立模糊音开关；零 X / Wayland / D-Bus 依赖（事实成立，但表述见上面的禁用句式）；MIT。
 
 **改文案后的固定流程**：`npm run build` → `node scripts/font-subset.mjs check`（引入新字会缺字，须 `write --src /tmp/stsn` 重新子集化，否则落到 fallback 字体破坏字形统一）→ 改了 `og-image.html` 还要按 `website/README.md` 用 chromium + convert 重出 `static/img/og-image.png`。
 
@@ -102,4 +102,16 @@ updated: "2026-09-28T02:15:17"
   kind: decision
   summary: "Hero tagline 二次返工：旧句「直接读写终端字符流，零图形依赖，一条命令装完」被判为 AI 腔（排比三连 + 四字口号 + 短句收尾），改为痛点场景 + 单个卖点：「…term-ime 把输入法装进终端，没有桌面的机器也能用。」"
   source: "本次会话用户指令：这还是AI的说话方式"
+  affects: [website-spread-redesign]
+
+- time: 2026-12-18T13:11:03
+  kind: decision
+  summary: "架构硬约束更新：预编译已有 x86_64 与 aarch64"
+  source: "0a74aeb 文档修正；46d9ada/10ea8c7 aarch64 构建与 ctest"
+  affects: [website-spread-redesign]
+
+- time: 2026-12-18T13:11:03
+  kind: reversal
+  summary: "硬约束「预编译仅 x86_64」作废：release.yml 已产 x86_64/aarch64，aarch64 自 46d9ada/10ea8c7 起跑 ctest；商业合作页 LoongArch/SW64 无条件支持声明同步改为「源码编译、尚未验证」"
+  source: 0a74aeb website/docs/commercial.mdx
   affects: [website-spread-redesign]
