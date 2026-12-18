@@ -2,10 +2,10 @@
 id: project-status-2026-12-18
 title: "项目状态总结（2026-12-18）"
 category: project
-status: active
+status: archived
 tags: [status, summary, backlog]
 created: "2026-12-18T18:04:24"
-updated: "2026-12-18T21:45:04"
+updated: "2026-12-19T04:18:14"
 ---
 
 <!-- compiled_truth -->
@@ -61,4 +61,10 @@ updated: "2026-12-18T21:45:04"
   kind: decision
   summary: Rewrote compiled_truth to the new best understanding
   source: brain update-truth
+  affects: [project-status-2026-12-18]
+
+- time: 2026-12-19T04:18:14
+  kind: reversal
+  summary: "被 project-status-2026-12-19 取代"
+  source: brain archive-page
   affects: [project-status-2026-12-18]
