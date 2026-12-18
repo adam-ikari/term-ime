@@ -84,13 +84,24 @@ jobs:
     # The gate that was missing: release.yml used to build, pack and publish
     # without running a single test, while install.sh points at
     # /releases/latest -- so "untested" and "shipped to everyone" were the same
-    # event. Runs the full suite the push workflow runs, once, on the same
-    # Ubuntu version the released binary is built on.
+    # event. Runs the full suite the push workflow runs, once per architecture,
+    # on the same Ubuntu version the released binary is built on.
     #
-    # Costs a second build (jobs cannot share object files), and it covers
-    # x86_64 only: the aarch64 artifact is still gated by build-linux's compile
-    # and zero-dynamic-deps checks, not by these tests.
-    runs-on: ubuntu-22.04
+    # Costs a second build per arch (jobs cannot share object files). Both
+    # architectures run ctest; e2e stays x86_64-only for now (it drives the
+    # real binary through a PTY and the aarch64 runner has not been validated
+    # for that yet -- ctest is the first gate, not the last).
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x86_64
+            runner: ubuntu-22.04
+            e2e: true
+          - arch: aarch64
+            runner: ubuntu-22.04-arm
+            e2e: false
+    runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -113,6 +124,8 @@ jobs:
         run: cd build && ctest --output-on-failure
 
       - name: End-to-end tests
+        # PTY-driven; enabled only on the arch where the harness is validated.
+        if: matrix.e2e
         run: ./tools/run-e2e.sh
 
   release:
