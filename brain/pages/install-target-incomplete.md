@@ -5,7 +5,7 @@ category: decision
 status: active
 tags: [cmake, install, packaging, ci]
 created: "2026-10-10T11:45:21"
-updated: "2026-12-18T15:54:22"
+updated: "2026-12-18T21:53:41"
 ---
 
 <!-- compiled_truth -->
@@ -99,4 +99,10 @@ ci.yml 里，正是 release 能绕开全部 e2e 的结构原因。
   kind: evidence
   summary: "2026-12-18 巡检：cmake --install 到临时前缀实测，树里混进 ftxui 头文件/静态库与 gtest/gmock 的头文件、.a、pkgconfig（vendored 子项目默认开 INSTALL）。显式 FTXUI_ENABLE_INSTALL=OFF、INSTALL_GTEST=OFF 后，安装树只剩 bin/term-ime 与 share/term-ime（48 文件），与「只交付应用」的口径一致。"
   source: "本次巡检实录（cmake --install /tmp/termime-inst2）"
+  affects: [install-target-incomplete]
+
+- time: 2026-12-18T21:53:41
+  kind: evidence
+  summary: "2026-12-18：安装树复验并固化为 tools/verify-install-tree.py。cmake --install 到临时前缀，PTY 内独立 HOME 跑装好的二进制：日志确认翻译与 rime 数据解析自 <prefix>/bin/../share（不回落 build 树），nihao 出候选，quit chord 退出码 0。变异：删掉前缀里的 rime-data 后两项检查 FAIL 并显示落回 build/share/rime-data。TESTING.md 发布清单已加该项。"
+  source: "本次巡检：安装树端到端复验"
   affects: [install-target-incomplete]
