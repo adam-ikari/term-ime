@@ -15,9 +15,9 @@
 | `test_ime_contract.cpp` | `ImeEngine` 公开契约：状态推进、`input()` 拒绝、`select()`/`cancel()`、`take_commit()` 排空、`paging()` 报页可达性 | 13 |
 | `test_pty.cpp` | `TxByteQueue` 出站队列单元行为 | 6 |
 | `test_rime_data.cpp` | 词典数据目录解析 + 随包出货的 OpenCC/词库数据与许可 | 9 |
-| `test_event_loop.cpp` | libuv 事件循环 | 3 |
+| `test_event_loop.cpp` | libuv 事件循环：watcher 注册/拒绝、定时器生命周期（自清、析构） | 7 |
 | `test_pty_stall.cpp` | 出站队列溢出：连续前缀不变量（PTY 集成） | 3 |
-| **合计** | | **174**（另有 8 个手工测试二进制注册在 CTest：`ctest -N` 共 182 项） |
+| **合计** | | **178**（另有 8 个手工测试二进制注册在 CTest：`ctest -N` 共 186 项） |
 
 **运行**: `./build/term-ime-tests`（或 `ctest --test-dir build`）
 

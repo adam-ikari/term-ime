@@ -71,3 +71,58 @@ TEST_F(EventLoopWatchTest, SignalWatchRefusesSecondRegistration) {
     loop.unwatch_signal(SIGUSR1);
     EXPECT_TRUE(loop.watch_signal(SIGUSR1, [](int) {}));
 }
+
+// Timer life cycle: uv_close() is asynchronous and the wrapper is freed by the
+// close callback, so clearing a timer -- especially from inside its own
+// callback, which is exactly what the orphaned-ESC timeout does -- is the kind
+// of ownership bug only a sanitizer run catches.
+
+TEST(EventLoopTimerTest, OneShotTimerFiresOnce) {
+    EventLoop loop;
+    int calls = 0;
+    loop.set_timer(
+        [&] {
+            ++calls;
+            loop.stop();
+        },
+        5, false);
+    loop.run();
+    EXPECT_EQ(calls, 1);
+}
+
+TEST(EventLoopTimerTest, RepeatTimerCanClearItselfFromItsCallback) {
+    EventLoop loop;
+    int calls = 0;
+    uint64_t id = 0;
+    id = loop.set_timer(
+        [&] {
+            if (++calls == 3) {
+                loop.clear_timer(id);  // the orphaned-ESC timer's exact pattern
+                loop.stop();
+            }
+        },
+        2, true);
+    loop.run();
+    EXPECT_EQ(calls, 3);
+}
+
+TEST(EventLoopTimerTest, ClearedTimerNeverFires) {
+    EventLoop loop;
+    int calls = 0;
+    const uint64_t id = loop.set_timer([&] { ++calls; }, 5, false);
+    loop.clear_timer(id);
+    loop.clear_timer(id);  // a fired/unknown id is a safe no-op
+    loop.run();
+    EXPECT_EQ(calls, 0);
+}
+
+TEST(EventLoopTimerTest, DestructorClosesAPendingLongTimerWithoutWaiting) {
+    // A 60 s timer must not make the destructor wait for it: the handle is
+    // closed and drained, not run to completion. A leaked wrapper is an ASan
+    // leak report; a blocking wait would hang this test.
+    {
+        EventLoop loop;
+        loop.set_timer([] {}, 60000, false);
+    }
+    SUCCEED();
+}
