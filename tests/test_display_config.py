@@ -296,6 +296,30 @@ def run_string_terminator_case():
         s.close()
 
 
+def run_c1_csi_case():
+    """Raw and UTF-8 C1 CSI must be filtered like ESC [.
+
+    A child using a C1-capable terminfo emits 0x9B instead of ESC [. The outer
+    terminal executes it (tmux does), so a ?1049l sent that way would drop the
+    alternate screen term-ime owns -- unless the filter parses C1 CSI too.
+    """
+    s = Session({})
+    try:
+        ok, _ = s.wait_for(rb"\^A")
+        check("c1csi: ready", ok)
+        s.read(0.3)
+        s.send(b"printf '\\233?1049l'\r")  # raw 8-bit CSI
+        time.sleep(0.8)
+        out = s.read(0.6)
+        check("c1csi: raw 0x9B ?1049l filtered", b"\x9b?1049l" not in out)
+        s.send(b"printf '\\302\\233?1049l'\r")  # UTF-8 C2 9B
+        time.sleep(0.8)
+        out = s.read(0.6)
+        check("c1csi: UTF-8 C1 CSI ?1049l filtered", b"\xc2\x9b?1049l" not in out)
+    finally:
+        s.close()
+
+
 def run_query_case():
     """CPR is answered from the shadow model; OSC colour queries pass through.
 
@@ -403,6 +427,7 @@ def main():
     run_reverse_redraw_case()
     run_chord_close_case()
     run_string_terminator_case()
+    run_c1_csi_case()
     run_query_case()
     run_query_during_settings_case()
 

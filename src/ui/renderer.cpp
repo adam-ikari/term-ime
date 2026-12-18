@@ -307,10 +307,15 @@ void Renderer::forward_output(const char* data, size_t len) {
             utf8_left_ = 0;  // invalid continuation: resync on this byte
         }
 
+        // Where a CSI starts and how long its introducer is: ESC '[' (2 bytes),
+        // 8-bit C1 CSI 0x9B (1), or its UTF-8 form C2 9B (2). All three reach
+        // the outer terminal as CSI, so all three must be filtered.
+        size_t csi_start = std::string::npos;
+        size_t csi_intro = 0;
+
         if (c != 0x1b) {
-            // C1 string introducers, raw or UTF-8 (C2 9D). The outer terminal
-            // decodes both as OSC/DCS/..., so the filter must track the body
-            // here too or it loses ownership of what follows the string.
+            // C1 controls, raw or UTF-8. The outer terminal decodes them, so
+            // the filter must follow them too.
             if (c == 0xC2 && i + 1 >= scan.size()) {
                 // A UTF-8 C1 introducer split across chunks: the next byte
                 // decides between a string introducer and an ordinary C2 xx
@@ -319,8 +324,14 @@ void Renderer::forward_output(const char* data, size_t len) {
                 break;
             }
             const uint8_t next_byte = i + 1 < scan.size() ? static_cast<uint8_t>(scan[i + 1]) : 0;
-            if (c == 0xC2 && (next_byte == 0x90 || next_byte == 0x98 || next_byte == 0x9D || next_byte == 0x9E ||
-                              next_byte == 0x9F)) {
+            if (c == 0xC2 && next_byte == 0x9B) {
+                csi_start = i;  // UTF-8 form of C1 CSI
+                csi_intro = 2;
+            } else if (c == 0x9B) {
+                csi_start = i;  // raw 8-bit C1 CSI
+                csi_intro = 1;
+            } else if (c == 0xC2 && (next_byte == 0x90 || next_byte == 0x98 || next_byte == 0x9D || next_byte == 0x9E ||
+                                     next_byte == 0x9F)) {
                 in_string_ = true;
                 string_bel_terminates_ = (next_byte == 0x9D);
                 string_utf8_left_ = 0;
@@ -328,8 +339,7 @@ void Renderer::forward_output(const char* data, size_t len) {
                 out.append(scan, i, 2);
                 i += 2;
                 continue;
-            }
-            if (c == 0x90 || c == 0x98 || c == 0x9D || c == 0x9E || c == 0x9F) {
+            } else if (c == 0x90 || c == 0x98 || c == 0x9D || c == 0x9E || c == 0x9F) {
                 in_string_ = true;
                 string_bel_terminates_ = (c == 0x9D);
                 string_utf8_left_ = 0;
@@ -337,50 +347,55 @@ void Renderer::forward_output(const char* data, size_t len) {
                 out.push_back(scan[i]);
                 ++i;
                 continue;
+            } else {
+                if (c >= 0xC2 && c <= 0xF4) {
+                    utf8_left_ = (c <= 0xDF) ? 1 : (c <= 0xEF) ? 2 : 3;
+                }
+                out.push_back(scan[i]);
+                if (c == '\n' && last_row > 0 && cur_row_ < shell_bottom) {
+                    ++cur_row_;
+                }
+                ++i;
+                continue;
             }
-            if (c >= 0xC2 && c <= 0xF4) {
-                utf8_left_ = (c <= 0xDF) ? 1 : (c <= 0xEF) ? 2 : 3;
-            }
-            out.push_back(scan[i]);
-            if (c == '\n' && last_row > 0 && cur_row_ < shell_bottom) {
-                ++cur_row_;
-            }
-            ++i;
-            continue;
         }
 
-        // ESC needs its follower to decide anything.
-        if (i + 1 >= scan.size()) {
-            hold_pending(i);  // chunk ends on a lone ESC
-            break;
-        }
-        const uint8_t next = static_cast<uint8_t>(scan[i + 1]);
+        if (c == 0x1b) {
+            // ESC needs its follower to decide anything.
+            if (i + 1 >= scan.size()) {
+                hold_pending(i);  // chunk ends on a lone ESC
+                break;
+            }
+            const uint8_t next = static_cast<uint8_t>(scan[i + 1]);
 
-        if (next != '[') {
-            // String controls: pass the introducer, remember the body state.
-            if (next == ']' || next == 'P' || next == 'X' || next == '^' || next == '_') {
-                in_string_ = true;
-                string_bel_terminates_ = (next == ']');
-                string_utf8_left_ = 0;
-                string_utf8_cp_ = 0;
+            if (next != '[') {
+                // String controls: pass the introducer, remember the body state.
+                if (next == ']' || next == 'P' || next == 'X' || next == '^' || next == '_') {
+                    in_string_ = true;
+                    string_bel_terminates_ = (next == ']');
+                    string_utf8_left_ = 0;
+                    string_utf8_cp_ = 0;
+                    out.append(scan, i, 2);
+                    i += 2;
+                    continue;
+                }
+                if (next == 'c') {
+                    // RIS: a full reset of the child's terminal. It must not reset
+                    // the outer one, so drop it (the child redraws after it).
+                    i += 2;
+                    continue;
+                }
+                // Any other ESC pair (charset designation, DECSC/DECRC, ...) passes.
                 out.append(scan, i, 2);
                 i += 2;
                 continue;
             }
-            if (next == 'c') {
-                // RIS: a full reset of the child's terminal. It must not reset
-                // the outer one, so drop it (the child redraws after it).
-                i += 2;
-                continue;
-            }
-            // Any other ESC pair (charset designation, DECSC/DECRC, ...) passes.
-            out.append(scan, i, 2);
-            i += 2;
-            continue;
+            csi_start = i;
+            csi_intro = 2;
         }
 
         // CSI: parameters/intermediates, then a final byte.
-        size_t k = i + 2;
+        size_t k = csi_start + csi_intro;
         bool aborted = false;
         while (k < scan.size()) {
             const uint8_t p = static_cast<uint8_t>(scan[k]);
@@ -394,17 +409,17 @@ void Renderer::forward_output(const char* data, size_t len) {
             break;
         }
         if (!aborted && k >= scan.size()) {
-            hold_pending(i);  // CSI not complete in this chunk
+            hold_pending(csi_start);  // CSI not complete in this chunk
             break;
         }
         if (aborted) {
             // Malformed: forward the prefix, then handle the aborting byte as
             // ordinary input (the Parser does the same).
-            out.append(scan, i, k - i);
+            out.append(scan, csi_start, k - csi_start);
             i = k;
             continue;
         }
-        const std::string params(scan.data() + i + 2, k - (i + 2));
+        const std::string params(scan.data() + csi_start + csi_intro, k - (csi_start + csi_intro));
         const char final = scan[k];
 
         // Sequences the child may not impose on the outer terminal.
@@ -437,7 +452,7 @@ void Renderer::forward_output(const char* data, size_t len) {
         }
 
         if (!drop)
-            out.append(scan, i, k - i + 1);
+            out.append(scan, csi_start, k - csi_start + 1);
         i = k + 1;
     }
 
