@@ -35,4 +35,21 @@ if [ "$doc_gtest" != "$gtest" ] || [ "$doc_ctest" != "$ctest_total" ]; then
     exit 1
 fi
 
-echo "TESTING.md 用例数一致：gtest=$gtest ctest=$ctest_total"
+# e2e 清单：run-e2e.sh 是唯一清单，TESTING.md 的表格与「这 N 个套件」必须跟上。
+# 同一个漂移发生过：脚本 14 套，文档还写着 13 且缺一行。
+suites=$(sed -n '/^for suite in \\$/,/^do$/p' tools/run-e2e.sh |
+    grep -o 'test_[a-z0-9_]*')
+suite_count=$(printf '%s\n' "$suites" | grep -c .)
+declared=$(sed -n 's/^这 \([0-9][0-9]*\) 个套件跑真实二进制.*/\1/p' TESTING.md)
+if [ "$declared" != "$suite_count" ]; then
+    echo "TESTING.md 的 e2e 套件数过期：文档 ${declared:-缺失}，run-e2e.sh 有 $suite_count" >&2
+    exit 1
+fi
+for suite in $suites; do
+    if ! grep -q "^| \`$suite\.py\`" TESTING.md; then
+        echo "TESTING.md 的 e2e 表缺套件：$suite" >&2
+        exit 1
+    fi
+done
+
+echo "TESTING.md 一致：gtest=$gtest ctest=$ctest_total e2e=$suite_count"
