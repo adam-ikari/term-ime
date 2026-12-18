@@ -471,12 +471,20 @@ target_link_libraries(test-input-e2e
 include(GoogleTest)
 gtest_discover_tests(term-ime-tests)
 
-# The three checks above are hand-rolled programs (own main(), non-zero exit on
-# failure), so gtest_discover_tests does not apply — but they still have to be
+# The hand-rolled checks above are programs with their own main() (non-zero exit
+# on failure), so gtest_discover_tests does not apply — but they still have to be
 # registered, or a local `ctest` silently skips them. ci.yml runs each binary by
 # hand, which is why CI stayed green while the panel row-budget checks never
 # appeared in `ctest -N`.
 add_test(NAME ui-jsx COMMAND test-ui-jsx)
 add_test(NAME settings COMMAND test-settings)
 add_test(NAME input-e2e COMMAND test-input-e2e)
+
+# Deterministic parser fuzzer: random byte streams split at random feed()
+# boundaries, with resizes, checking geometry/cursor/grid invariants. The
+# sanitizer job is where it earns its keep (ASan turns a bad grid index into a
+# report); the Release run is the fast regression.
+add_executable(fuzz-parser tests/fuzz_parser.cpp)
+target_link_libraries(fuzz-parser PRIVATE term-terminal)
+add_test(NAME fuzz-parser COMMAND fuzz-parser)
 
