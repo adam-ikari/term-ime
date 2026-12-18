@@ -205,6 +205,34 @@ def main() -> int:
     finally:
         s.close()
 
+    # 4. A log_file that cannot be opened must not turn logging off: the app
+    #    keeps logging to the default file and says why there (documented in
+    #    website/docs/config.md, previously untested).
+    s = Session({"log_file": "/nonexistent-dir/term-ime.log"})
+    try:
+        ready = s.wait_for(r"\[EN\]|\[拼\]", seconds=90.0)
+        results.append(("bad log path: app still starts", ready))
+        print("  [%s] bad log path: app still starts" % ("PASS" if ready else "FAIL"))
+        note = ""
+        for _ in range(20):
+            try:
+                with open(s.log) as fh:
+                    text = fh.read()
+            except OSError:
+                time.sleep(0.2)
+                continue
+            hits = [line for line in text.splitlines() if "Cannot log to" in line]
+            if hits:
+                note = hits[-1]
+                break
+            time.sleep(0.2)
+        ok = "Cannot log to" in note and "still logging to" in note
+        results.append(("bad log path: explained in the default log", ok))
+        print("  [%s] bad log path: explained in the default log %r"
+              % ("PASS" if ok else "FAIL", note[-70:]))
+    finally:
+        s.close()
+
     passed = sum(1 for _, ok in results if ok)
     print("\n%d/%d checks passed" % (passed, len(results)))
     return 0 if passed == len(results) else 1
