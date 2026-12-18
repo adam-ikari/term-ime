@@ -488,3 +488,10 @@ add_executable(fuzz-parser tests/fuzz_parser.cpp)
 target_link_libraries(fuzz-parser PRIVATE term-terminal)
 add_test(NAME fuzz-parser COMMAND fuzz-parser)
 
+# Keyboard state machine fuzzer: biased byte streams through InputProcessor,
+# with invariants (lone implies in_escape, forward implies data, bounded
+# escape buffer, every state flushable, Ctrl+A Space always toggles).
+add_executable(fuzz-input tests/fuzz_input.cpp)
+target_link_libraries(fuzz-input PRIVATE term-core)
+add_test(NAME fuzz-input COMMAND fuzz-input)
+

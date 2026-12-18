@@ -17,13 +17,16 @@
 | `test_rime_data.cpp` | 词典数据目录解析 + 随包出货的 OpenCC/词库数据与许可 | 9 |
 | `test_event_loop.cpp` | libuv 事件循环 | 3 |
 | `test_pty_stall.cpp` | 出站队列溢出：连续前缀不变量（PTY 集成） | 3 |
-| **合计** | | **166**（另有 4 个手工测试二进制注册在 CTest：`ctest -N` 共 170 项） |
+| **合计** | | **166**（另有 5 个手工测试二进制注册在 CTest：`ctest -N` 共 171 项） |
 
 **运行**: `./build/term-ime-tests`（或 `ctest --test-dir build`）
 
-> `fuzz-parser` 是 Parser+Screen 的确定性字节流 fuzzer（随机切分、随机 resize，
-> 检查几何/光标/网格边界）。ctest 里跑固定种子；加长跑
-> `./build/fuzz-parser [cases] [seed] [bytes]`。真正有价值的是 sanitizer 构建下的
+> `fuzz-parser` 是 Parser+Screen 的确定性字节流 fuzzer（语法感知 token、随机切分、
+> 随机 resize，检查几何/光标/网格边界/宽字符配对），`fuzz-input` 是键盘
+> InputProcessor 状态机的同类 fuzzer（检查 lone⇒in_escape、forward 必带数据、
+> 转义缓冲有界、`~` 可清空任何状态、Ctrl+A Space 必切换）。ctest 里跑固定种子；
+> 加长跑 `./build/fuzz-parser [cases] [seed] [bytes]` 或
+> `./build/fuzz-input [cases] [seed] [bytes]`。真正有价值的是 sanitizer 构建下的
 > 那一跑，Release 只证明没崩。
 
 > 用例数由 `./build/term-ime-tests --gtest_list_tests` 得出，不要手工维护 —— 
