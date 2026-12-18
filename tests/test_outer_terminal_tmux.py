@@ -1,0 +1,144 @@
+#!/usr/bin/env python3
+"""Outer-terminal checks against tmux, which actually interprets VT sequences.
+
+The e2e suites drive term-ime through a bare pty: they read the bytes term-ime
+emits but nothing executes them, so "the scroll region is set" is asserted on
+the sequence, not on its effect. tmux is a real VT interpreter (and a plausible
+outer terminal -- people run term-ime inside it), so here the observable is the
+rendered screen: capture-pane after tmux has interpreted everything.
+
+Cases:
+  1. bottom bar: `seq 1 40` scrolls inside the shell region; the bar row keeps
+     the bar instead of being scrolled away.
+  2. top bar: the child's CUP 1;1 lands on terminal row 2 (origin mode), while
+     the bar owns row 1.
+  3. child alternate screen: ?1049h/l from the child must not take the outer
+     screen away from term-ime (the bar stays visible), and the primary view
+     comes back afterwards.
+
+Needs tmux; not part of run-e2e.sh or CI.
+"""
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+
+BIN = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "build", "term-ime")
+SOCK = "term-ime-outer-%d" % os.getpid()
+ROWS, COLS = 24, 80
+
+RESULTS = []
+
+
+def check(name, ok, detail=""):
+    RESULTS.append((name, bool(ok)))
+    print("  [%s] %-52s %s" % ("PASS" if ok else "FAIL", name, detail[:80]), flush=True)
+
+
+def tmux(*args, **kw):
+    return subprocess.run(["tmux", "-L", SOCK, "-f", "/dev/null", *args],
+                          capture_output=True, text=True, **kw)
+
+
+def capture():
+    out = tmux("capture-pane", "-p", "-t", "t").stdout
+    lines = out.splitlines()
+    return lines + [""] * (ROWS - len(lines))
+
+
+def send(*keys, literal=False):
+    args = ["send-keys", "-t", "t"]
+    if literal:
+        args.append("-l")
+    tmux(*(args + list(keys)))
+
+
+def wait_text(needle, seconds=60):
+    end = time.time() + seconds
+    while time.time() < end:
+        lines = capture()
+        if any(needle in line for line in lines):
+            return lines
+        time.sleep(0.2)
+    return capture()
+
+
+def start(home, config=None):
+    cfg_dir = os.path.join(home, ".config", "term-ime")
+    os.makedirs(cfg_dir, exist_ok=True)
+    with open(os.path.join(cfg_dir, "config.json"), "w") as f:
+        json.dump(config or {}, f)
+    tmux("kill-server")
+    cmd = ("env HOME=%s XDG_CONFIG_HOME=%s/.config XDG_DATA_HOME=%s/.local/share "
+           "SHELL=/bin/sh %s" % (home, home, home, BIN))
+    tmux("new-session", "-d", "-s", "t", "-x", str(COLS), "-y", str(ROWS), cmd)
+    tmux("set", "-g", "status", "off")
+    tmux("resize-window", "-t", "t", "-x", str(COLS), "-y", str(ROWS))
+    return wait_text("[EN]")
+
+
+def main():
+    if not os.path.exists(BIN):
+        print("binary not found:", BIN)
+        return 1
+    if shutil.which("tmux") is None:
+        print("tmux not installed; this check is manual-only")
+        return 1
+
+    try:
+        # ---- 1. bottom bar: shell scrolling never reaches the bar row ----
+        home = tempfile.mkdtemp(prefix="tmux-outer-")
+        lines = start(home)
+        check("bottom: starts with the bar painted", any("[EN]" in l for l in lines))
+        send("seq 1 40", "Enter")
+        lines = wait_text("40")
+        bar = lines[ROWS - 1]
+        check("bottom: bar still on the last row after scrolling",
+              "切换" in bar or "^A" in bar or "EN" in bar, repr(bar.strip()[:60]))
+        shell_rows = lines[: ROWS - 1]
+        check("bottom: the scrolled output stayed above the bar",
+              any("40" == l.strip() for l in shell_rows))
+        tmux("kill-server")
+        shutil.rmtree(home, ignore_errors=True)
+
+        # ---- 2. top bar: origin mode maps the child's row 1 onto row 2 ----
+        home = tempfile.mkdtemp(prefix="tmux-outer-")
+        lines = start(home, {"candidate_bar_position": "top"})
+        check("top: starts with the bar painted", any("[EN]" in l for l in lines))
+        send("printf '\\033[1;1HTOPX'", "Enter")
+        lines = wait_text("TOPX")
+        check("top: CUP 1;1 landed on terminal row 2", lines[1].startswith("TOPX"), repr(lines[1][:20]))
+        check("top: bar keeps row 1", "EN" in lines[0] or "切换" in lines[0], repr(lines[0][:40]))
+        tmux("kill-server")
+        shutil.rmtree(home, ignore_errors=True)
+
+        # ---- 3. child alternate screen: outer ownership stays with term-ime ----
+        home = tempfile.mkdtemp(prefix="tmux-outer-")
+        lines = start(home)
+        send("echo PRIMARY_MARK", "Enter")
+        lines = wait_text("PRIMARY_MARK")
+        check("alt: primary marker before entering alt", any("PRIMARY_MARK" in l for l in lines))
+        send("printf '\\033[?1049hALT_MARK'", "Enter")
+        lines = wait_text("ALT_MARK")
+        check("alt: child alt content reached the outer screen", any("ALT_MARK" in l for l in lines))
+        bar = lines[ROWS - 1]
+        check("alt: bar survived the child's ?1049h", "切换" in bar or "EN" in bar, repr(bar.strip()[:60]))
+        send("printf '\\033[?1049l'", "Enter")
+        time.sleep(1.0)
+        lines = capture()
+        check("alt: primary view repainted after ?1049l", any("PRIMARY_MARK" in l for l in lines))
+        tmux("kill-server")
+        shutil.rmtree(home, ignore_errors=True)
+    finally:
+        tmux("kill-server")
+
+    passed = sum(1 for _, ok in RESULTS if ok)
+    print("\n===== %d/%d PASS =====" % (passed, len(RESULTS)))
+    return 0 if passed == len(RESULTS) else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

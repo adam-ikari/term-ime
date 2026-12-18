@@ -5,7 +5,7 @@ category: concept
 status: active
 tags: [testing, pty, harness]
 created: "2026-09-15T03:17:45"
-updated: "2026-12-18T22:20:41"
+updated: "2026-12-18T23:38:55"
 ---
 
 <!-- compiled_truth -->
@@ -486,4 +486,10 @@ EIO（不是空 EOF），即 term-ime 死在打开设置面板的过程中。旧
   kind: evidence
   summary: "2026-12-18：fuzz_drive 长跑 50 轮 × 80 步（seed 4242）+ 5 个定向探针 + 9 个 EXPECT_CASES 全部干净，含每步存活探针与关停检查。结论同前：只证明没崩、没卡、能干净退出，不证明输出正确。"
   source: "本次巡检：python3 tests/fuzz_drive.py 50 80 4242"
+  affects: [e2e-harness-contract]
+
+- time: 2026-12-18T23:38:55
+  kind: evidence
+  summary: "2026-12-18：新增 tests/test_outer_terminal_tmux.py（手动，需要 tmux）。裸 PTY 只能断言 term-ime 发出的字节，tmux 是真正的 VT 解释器，所以这里断言 capture-pane 的渲染结果：底栏下 seq 1 40 滚动后栏仍在最后一行；顶栏时子进程 CUP 1;1 落在终端第 2 行、栏占第 1 行；子进程 ?1049h/l 不夺走外层，退出后主屏标记被重画。10/10 PASS；变异验证：关掉顶栏 origin mode 后顶栏两条失败（8/10），还原后恢复 10/10。"
+  source: "本次巡检：tmux 外层终端验证"
   affects: [e2e-harness-contract]
