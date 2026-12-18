@@ -5,7 +5,7 @@ category: reference
 status: active
 tags: [aarch64, cross-compile, qemu, testing]
 created: "2026-12-19T02:49:53"
-updated: "2026-12-19T02:50:41"
+updated: "2026-12-19T03:26:58"
 ---
 
 <!-- compiled_truth -->
@@ -24,8 +24,10 @@ updated: "2026-12-19T02:50:41"
 
 ## e2e 的边界
 
-- e2e 也能跑，但**模拟速度下启动门会超时**：`test_e2e.py` 的 20 s 就绪门在 qemu 下不够（首帧只到「初始化中...」），而 `test_candidate_paging.py` 3/3 通过。原因是 librime 首次部署在 qemu 下慢，不是产品缺陷。
-- 因此 aarch64 的 e2e 仍不作闸门：要在 qemu 下跑，需要给各套件的就绪门加可调倍率，或在真 ARM runner 上跑。ctest 是当前可复现的 aarch64 闸门。
+- 2026-12-19 全套 14 个套件在 qemu 下跑过：**13 套全过**，只有 `test_e2e.py` 3/5 —— 它的 20 s 就绪门在模拟速度下超时（首帧只到「初始化中...」），而按键到达后输入本身正常。这是速度问题，不是产品缺陷。
+- 通过的包括设置面板 e2e、设置、输入语言、简体候选、候选翻页、提示器、宽字符、显示配置（37/37）、配置消毒、模糊音（43/43）、标点与 1 MiB 粘贴投递。
+- 因此 aarch64 的 e2e 仍不作闸门：要在 qemu 下稳定跑，需要给各套件的就绪门加可调倍率，或在真 ARM runner 上跑。ctest 是当前可复现的 aarch64 闸门。
+- 运行器：`tools/run-e2e-cross.sh <binary> <emulator> [args...] [-- suite...]` 把外部架构二进制原子换入 `build/term-ime`，退出还原；`tools/run-e2e.sh` 也接受套件名子集。
 
 ## 证据
 
@@ -43,6 +45,12 @@ updated: "2026-12-19T02:50:41"
   affects: [aarch64-cross-build-qemu]
 
 - time: 2026-12-19T02:50:41
+  kind: decision
+  summary: Rewrote compiled_truth to the new best understanding
+  source: brain update-truth
+  affects: [aarch64-cross-build-qemu]
+
+- time: 2026-12-19T03:26:58
   kind: decision
   summary: Rewrote compiled_truth to the new best understanding
   source: brain update-truth
