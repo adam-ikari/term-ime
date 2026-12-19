@@ -170,6 +170,7 @@ def drive(actions, home):
         return False
 
     status, detail = "ok", ""
+    tail = bytearray()  # last screen bytes, for the shutdown-timeout report
     for i, act in enumerate(actions):
         try:
             wpid, wstatus = os.waitpid(pid, os.WNOHANG)
@@ -202,7 +203,8 @@ def drive(actions, home):
         time.sleep(0.02)
         try:
             while select.select([master], [], [], 0.0)[0]:
-                os.read(master, 65536)
+                tail += os.read(master, 65536)
+                del tail[:-8000]
         except OSError:
             pass
         if not responsive():
@@ -245,7 +247,9 @@ def drive(actions, home):
                 break
             time.sleep(0.05)
         else:
-            status, detail = "hung", "did not exit within 5s of the quit chord"
+            text = re.sub(rb"\x1b\[[0-9;?]*[a-zA-Z]", b"", bytes(tail)).decode("utf-8", "replace")
+            status, detail = "hung", ("did not exit within 5s of the quit chord; "
+                                      "screen tail: %r" % text[-400:])
 
     try:
         os.kill(pid, signal.SIGKILL)

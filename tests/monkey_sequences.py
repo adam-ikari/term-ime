@@ -143,8 +143,13 @@ class CtrlA(Action):
 
     def to_bytes(self) -> bytes:
         if self.next == "ctrla":
-            # forward_literal_ctrl_a emits a single 0x01 (input_processor.hpp:111)
-            return bytes([CTRL_A])
+            # The literal Ctrl+A action is the PAIR: the prefix byte, then a
+            # second Ctrl+A that completes it and forwards one 0x01 to the
+            # child (input_processor.hpp Prefix + is_ctrl_a). Emitting only the
+            # first byte left the chord pending, so the driver's quit chord got
+            # split -- 0x01 completed the literal, 0x03 became a SIGINT for the
+            # shell -- and the shutdown check reported a false hang (seed 17484).
+            return bytes([CTRL_A, CTRL_A])
         return bytes([CTRL_A, self._next_byte()])
 
     def to_label(self) -> str:
