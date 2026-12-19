@@ -37,12 +37,19 @@ def read_all(fd, timeout=0.5):
             break
     return output
 
+# Emulated or heavily loaded runs are slower than the readiness gates assume;
+# the default keeps native timing. Export TERM_IME_E2E_TIMEOUT_SCALE=4 for a
+# qemu cross run (brain aarch64-cross-build-qemu).
+TIMEOUT_SCALE = float(os.environ.get("TERM_IME_E2E_TIMEOUT_SCALE", "1"))
+
+
 def poll_until(fd, buf, pattern, timeout=10.0):
     """Read from fd into buf until the cleaned text matches pattern, or timeout.
 
     Returns (matched, buf).
     """
     rx = re.compile(pattern) if isinstance(pattern, str) else pattern
+    timeout *= TIMEOUT_SCALE
     end_time = time.time() + timeout
     while time.time() < end_time:
         try:
