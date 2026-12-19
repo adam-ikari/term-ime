@@ -224,7 +224,33 @@ def main():
         tmux("kill-server")
         shutil.rmtree(home, ignore_errors=True)
 
-        # ---- 9. 20-row terminal: the panel is exactly full height ----
+        # ---- 9. settings overlay over a running fullscreen child ----
+        # The panel hides the child's output while the shadow keeps parsing it;
+        # on close redraw_shell must bring the child's screen back, and the
+        # child must still be alive to quit normally afterwards.
+        home = tempfile.mkdtemp(prefix="tmux-outer-")
+        start(home)
+        send("echo BEFORE_MARK", "Enter")
+        wait_text("BEFORE_MARK")
+        marker = os.path.join(tempfile.gettempdir(), "term-ime-vim-marker.txt")
+        with open(marker, "w") as fh:
+            fh.write("VIMFILE_MARK\n")
+        send("vim -u NONE " + marker, "Enter")
+        time.sleep(2.5)
+        send("C-a", "s")
+        lines = wait_text("界面语言", seconds=10)
+        check("overlay: panel opens over a fullscreen child", any("界面语言" in l for l in lines))
+        send("Escape")
+        lines = wait_text("VIMFILE_MARK", seconds=10)
+        check("overlay: child screen restored after closing", any("VIMFILE_MARK" in l for l in lines))
+        send("Escape", ":q!", "Enter")
+        lines = wait_text("BEFORE_MARK", seconds=15)
+        check("overlay: child still quits cleanly afterwards", any("BEFORE_MARK" in l for l in lines))
+        os.unlink(marker)
+        tmux("kill-server")
+        shutil.rmtree(home, ignore_errors=True)
+
+        # ---- 10. 20-row terminal: the panel is exactly full height ----
         # The frame is as tall as the terminal, so a shell scroll region left
         # in place made the last line feed scroll its top border away. The
         # top border is the observable.
