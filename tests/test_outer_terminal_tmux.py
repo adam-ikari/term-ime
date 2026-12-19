@@ -329,6 +329,46 @@ def main():
         check("cpr top: ESC[3;5H lands on screen row 4 (origin mode)",
               pos == "4,3", "cursor_x,cursor_y=%s" % pos)
         check("cpr top: the reply stays in child coordinates 3;5", replied)
+
+        # ---- 13/14. fullscreen child with the bar on top (checklist 5/6) ----
+        # Origin mode plus a scroll region plus a child that takes the alt
+        # screen is the riskiest combination: vim/less draw rows 1..N in their
+        # own coordinates, and the bar must keep the outer row 1.
+        home = tempfile.mkdtemp(prefix="tmux-outer-")
+        start(home, {"candidate_bar_position": "top"})
+        send("echo BEFORE_MARK", "Enter")
+        wait_text("BEFORE_MARK")
+        send("vim -u NONE", "Enter")
+        time.sleep(2.0)
+        lines = capture()
+        check("vim top: bar keeps row 1 while vim runs",
+              "EN" in lines[0] or "切换" in lines[0], repr(lines[0].strip()[:40]))
+        check("vim top: vim owns the rows below", any("~" in l for l in lines[1:]),
+              repr([l for l in lines[1:] if "~" in l][:1]))
+        send("Escape", ":q!", "Enter")
+        lines = wait_text("BEFORE_MARK", seconds=15)
+        check("vim top: primary view restored after :q!",
+              any("BEFORE_MARK" in l for l in lines))
+        check("vim top: bar still on row 1 after the child exits",
+              "EN" in lines[0] or "切换" in lines[0], repr(lines[0].strip()[:40]))
+
+        marker = os.path.join(tempfile.gettempdir(), "term-ime-less-marker.txt")
+        with open(marker, "w") as fh:
+            fh.write("LESSFILE_MARK\n")
+        send("less " + marker, "Enter")
+        time.sleep(2.0)
+        lines = capture()
+        check("less top: bar keeps row 1 while less runs",
+              "EN" in lines[0] or "切换" in lines[0], repr(lines[0].strip()[:40]))
+        check("less top: less shows the file below row 1",
+              any("LESSFILE_MARK" in l for l in lines[1:]))
+        send("q")
+        lines = wait_settled("$", seconds=10)
+        check("less top: shell view back after q",
+              any(l.strip().endswith("$") for l in lines[1:]))
+        os.unlink(marker)
+        tmux("kill-server")
+        shutil.rmtree(home, ignore_errors=True)
     finally:
         tmux("kill-server")
 
