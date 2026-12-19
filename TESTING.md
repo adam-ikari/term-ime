@@ -17,11 +17,12 @@
 | `test_rime_data.cpp` | 词典数据目录解析 + 随包出货的 OpenCC/词库数据与许可 | 9 |
 | `test_rime_engine.cpp` | RimeIme 模糊音 schema 映射（纯逻辑） | 1 |
 | `test_renderer_filter.cpp` | 输出过滤：备用屏、OSC、C1、跨 chunk 的 pending | 8 |
+| `test_key_classification.cpp` | 按键分类：标点过滤、翻页方向（ANSI/应用模式/PageUp/Down/修饰键） | 4 |
 | `test_event_loop.cpp` | libuv 事件循环：watcher 注册/拒绝、信号回调、IO 数据与 EOF、定时器生命周期（自清、析构） | 10 |
 | `test_language.cpp` | LanguageManager：回退、启用过滤、next/prev 环绕、回调 | 8 |
 | `test_child_output_filter.cpp` | 子进程输出过滤：私有模式列表、CSI 默认参数、丢弃判定 | 4 |
 | `test_pty_stall.cpp` | 出站队列溢出：连续前缀不变量（PTY 集成） | 3 |
-| **合计** | | **211**（另有 8 个手工测试二进制注册在 CTest：`ctest -N` 共 219 项） |
+| **合计** | | **215**（另有 8 个手工测试二进制注册在 CTest：`ctest -N` 共 223 项） |
 
 **运行**: `./build/term-ime-tests`（或 `ctest --test-dir build`）
 

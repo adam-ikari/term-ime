@@ -436,6 +436,7 @@ add_executable(term-ime-tests
     tests/test_rime_engine.cpp
     tests/test_rime_data.cpp
     tests/test_renderer_filter.cpp
+    tests/test_key_classification.cpp
 )
 
 target_link_libraries(term-ime-tests

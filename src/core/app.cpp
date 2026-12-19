@@ -1,5 +1,6 @@
 #include "app.hpp"
 #include "event_loop.hpp"
+#include "key_classification.hpp"
 #include "util/i18n.hpp"
 #include <spdlog/spdlog.h>
 #include <algorithm>
@@ -10,54 +11,14 @@
 #include <stdexcept>
 #include <filesystem>
 
+using key_classification::is_punct_key;
+using key_classification::sequence_paging_direction;
+
 // Orphaned-ESC timeout (vi/urxvt-style escape-timeout). A bare ESC sitting in
 // the InputProcessor's Escape state for this long with no follow-up byte is
 // treated as an independent ESC keypress and forwarded to the shell.
 static constexpr uint64_t kEscapeTimeoutMs = 50;
 
-// Bytes that librime's punctuator may map to a full-width form (see
-// data/rime-data/default.yaml: punctuator.full_shape). Letters and digits are
-// excluded: they belong to the speller/selector. This is only a cheap filter —
-// rime is still the authority, and an unmapped byte is refused (see ime_feed).
-static bool is_punct_key(char ch) {
-    switch (ch) {
-        case ',':
-        case '.':
-        case '<':
-        case '>':
-        case '/':
-        case '?':
-        case ';':
-        case ':':
-        case '\'':
-        case '"':
-        case '\\':
-        case '|':
-        case '`':
-        case '~':
-        case '!':
-        case '@':
-        case '#':
-        case '%':
-        case '$':
-        case '^':
-        case '&':
-        case '*':
-        case '(':
-        case ')':
-        case '-':
-        case '_':
-        case '+':
-        case '=':
-        case '[':
-        case ']':
-        case '{':
-        case '}':
-            return true;
-        default:
-            return false;
-    }
-}
 
 App::App() = default;
 
@@ -490,36 +451,6 @@ void App::advance_candidate_window(int direction) {
     candidate_page_sig_ = candidate_page_signature(ime_snapshot_.candidates);
 }
 
-// Which way a completed escape sequence pages the candidate list: -1 previous,
-// +1 next, 0 not a paging key. Both ANSI (ESC [ …) and application (ESC O …)
-// cursor mode are accepted, matching what the settings panel handles.
-// -1/-1: a paging key (arrows, PageUp/PageDown) and its direction. 0: any other
-// completed sequence -- which still belongs to the child, never to the IME.
-static int sequence_paging_direction(const std::vector<uint8_t>& seq) {
-    const bool csi = seq.size() >= 2 && seq[0] == 0x1b && (seq[1] == '[' || seq[1] == 'O');
-    if (!csi)
-        return 0;
-    const char final = static_cast<char>(seq.back());
-    if (seq.size() == 3) {
-        switch (final) {
-        case 'A':  // up
-        case 'D':  // left
-            return -1;
-        case 'B':  // down
-        case 'C':  // right
-            return 1;
-        default:
-            return 0;
-        }
-    }
-    if (seq.size() == 4 && seq[1] == '[' && seq[3] == '~') {
-        if (seq[2] == '5')
-            return -1;  // PageUp
-        if (seq[2] == '6')
-            return 1;  // PageDown
-    }
-    return 0;
-}
 
 // Dispatch one byte while a composition is up. Caller has already dealt with
 // escape sequences as a unit and with Ctrl+C/D/Z, so this sees plain bytes.
