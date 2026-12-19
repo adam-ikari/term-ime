@@ -1131,3 +1131,24 @@ TEST_F(Utf8Test, NestedAlternateScreenRestoresPrimary) {
     feed(parser, "\x1b[?1049l");  // second exit is a no-op
     EXPECT_EQ(screen.get(0, 0).ch, U'P');
 }
+
+// ---- utf8 helpers: ends and invalid input ----
+
+TEST_F(Utf8Test, DecodePastEndReturnsNul) {
+    const uint8_t data[] = {'A'};
+    size_t pos = 1;
+    EXPECT_EQ(utf8::decode(data, 1, pos), U'\0');
+    EXPECT_EQ(pos, 1u) << "a refused decode must not consume anything";
+}
+
+TEST_F(Utf8Test, EncodeRejectsInvalidScalars) {
+    EXPECT_EQ(utf8::encode(0), " ");
+    EXPECT_EQ(utf8::encode(char32_t(0x110000)), " ");
+}
+
+TEST_F(Utf8Test, StringWidthSkipsInvalidBytes) {
+    std::string s = "a";
+    s.push_back(static_cast<char>(0xFF));  // invalid lead byte
+    s += "中";
+    EXPECT_EQ(utf8::string_width(s), 1 + 2);
+}
