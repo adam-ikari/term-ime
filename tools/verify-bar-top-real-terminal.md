@@ -6,6 +6,12 @@ shadow 模型的重绘（`tests/test_display_config.py` 的 `top:` 用例断言
 本清单补上后者，需要一台真终端（xterm / Kitty / WezTerm / GNOME Terminal /
 Alacritty 任一，ssh 进去也可以）。
 
+**2026-12-20 起，下面 12 项都已被 `tests/test_outer_terminal_tmux.py` 在 tmux 下
+自动覆盖**（tmux 是真正的 VT 解释器，CI 也跑）：底栏/顶栏启动、顶部滚动、
+vim/less 全屏往返（顶栏与底栏）、面板切回底栏、resize、CPR 回复与实际光标位置
+（底栏与顶栏 origin mode）。本清单剩下的价值是在**不同终端实现**上复核一遍：
+tmux 只能代表一种解释器，像素级差异与各家 origin mode/滚动区的组合仍要真终端。
+
 ## 准备
 
 1. 构建：`cmake -B build && cmake --build build -j$(nproc)`
