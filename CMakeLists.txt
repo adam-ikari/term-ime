@@ -433,6 +433,7 @@ add_executable(term-ime-tests
     tests/test_event_loop.cpp
     tests/test_language.cpp
     tests/test_child_output_filter.cpp
+    tests/test_rime_engine.cpp
     tests/test_rime_data.cpp
 )
 
