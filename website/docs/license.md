@@ -99,7 +99,7 @@ term-ime/
 | `utf8-cpp-BSL-1.0.txt` | utf8-cpp（从 `utf8.h` 切出） |
 | `X11-keysymdef.txt` | `keysymdef.h`（从 header 切出） |
 | `leveldb-BSD-3-Clause.txt` | leveldb |
-| `LGPL-3.0.txt` | `essay.txt`、`pinyin.yaml`、`luna_pinyin*.schema.yaml` |
+| `LGPL-3.0.txt` | `essay.txt`、`luna_pinyin.dict.yaml`、`opencc/emoji*`、`pinyin.yaml`、`luna_pinyin*.schema.yaml` |
 | `GPL-3.0.txt` | LGPL-3.0 的引用基础文本 |
 | `rime-dict-data.txt` | rime-data 目录的逐文件授权声明（同时随 `rime-data/LICENSE` 落盘）；方案文件的授权为 `rime-data/LICENSE-schemas.txt`，两者来源不同各自成文 |
 | `thuocl-MIT.txt` | THUOCL 词表（`thuocl.dict.yaml`）的 MIT 原文 |
