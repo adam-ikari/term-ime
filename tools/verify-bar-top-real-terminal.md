@@ -36,7 +36,10 @@ Alacritty 任一，ssh 进去也可以）。
 - 若某项失败，记下终端名与版本（`echo $TERM`）、`stty size` 与截图。
 - 第 11/12 项是 CPR 的像素级验证：裸 pty 的 e2e（`tests/test_display_config.py`
   的 `cpr:` 用例）只断言 term-ime 发出的完整回复 `^[[3;5R`，不能证明外层终端
-  把光标真的放在那里。
+  把光标真的放在那里。tmux 外层验证（`tests/test_outer_terminal_tmux.py`）现在
+  自动断言这一层：底栏模式下 tmux 实际光标在 3;5，顶栏模式下在屏幕 4;5 而回复
+  仍是子进程坐标 3;5。仍需真终端确认的是不同终端实现之间的差异（例如 origin
+  mode 与滚动区的组合），不是 term-ime 自身的映射。
 - 全屏程序自身会改滚动区/origin mode；规则 6 的修复路径（`forward_output`
   置标记后重新断言布局并从 `Screen` 重绘）应在该项失败时被观察到，而不是
   静默错位。

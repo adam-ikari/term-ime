@@ -89,11 +89,13 @@
 断言用 `check(name, ok, detail)`，不是裸 `assert` —— 因为要打印失败细节并累计
 通过数，裸 `assert` 在 `-O` 下还会被优化掉。
 
-> `tests/test_outer_terminal_tmux.py`（手动，需要 tmux）把 tmux 当外层 VT 解释器：
+> `tests/test_outer_terminal_tmux.py`（需要 tmux；CI 的外层终端步骤会跑）把 tmux 当外层 VT 解释器：
 > 与裸 PTY 不同，它真的执行 term-ime 发出的滚动区/origin mode 序列，再用
 > `capture-pane` 断言渲染结果。覆盖底栏滚动不越界、顶栏 CUP 1;1 落在第 2 行、
-> 子进程备用屏开关不影响外层且主屏恢复。变异验证：关掉顶栏 origin mode 时
-> 顶栏用例失败。
+> 子进程备用屏开关不影响外层且主屏恢复，以及 CPR 回复与 tmux 实际光标位置一致
+> （底栏与顶栏 origin mode 两种，对应 `tools/verify-bar-top-real-terminal.md`
+> 第 11/12 项）。变异验证：关掉顶栏 origin mode 时
+> 顶栏用例与顶栏 CPR 光标位置检查失败。
 >
 > `tests/fuzz_drive.py`（手动，不在 CI）驱动 `tests/monkey_sequences.py` 的动作模型
 > 与五个定向探针：每步之后交替 resize 做存活探针（无响应记 `hung`），序列结束后

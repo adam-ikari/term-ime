@@ -15,8 +15,11 @@ Cases:
   3. child alternate screen: ?1049h/l from the child must not take the outer
      screen away from term-ime (the bar stays visible), and the primary view
      comes back afterwards.
+  4. CPR: the shadow's cursor-position reply must agree with the cursor
+     position the outer terminal actually has (verify-bar-top-real-terminal
+     items 11/12), in both bar positions -- top mode exercises origin mode.
 
-Needs tmux; not part of run-e2e.sh or CI.
+Needs tmux; run in CI by the outer-terminal step (ci.yml).
 """
 import json
 import os
@@ -262,6 +265,40 @@ def main():
         check("20 rows: panel keeps its bottom border", any("╰" in l for l in lines[:20]))
         tmux("kill-server")
         shutil.rmtree(home, ignore_errors=True)
+
+        # ---- 11/12. CPR: the reply must match where the outer cursor is ----
+        # verify-bar-top-real-terminal.md items 11/12 need a real terminal
+        # because a bare pty only sees the reply bytes. Here the outer terminal
+        # is a real VT interpreter, so the observable is the cursor position
+        # tmux actually holds while the child waits: the shadow's answer is
+        # only right if it agrees with that. Top mode repeats it with origin
+        # mode on, where child row 3 must map to screen row 4 while the reply
+        # stays in child coordinates.
+        def cpr_evidence(config):
+            home = tempfile.mkdtemp(prefix="tmux-outer-")
+            start(home, config)
+            send("printf '\\033[3;5H'; sleep 30", "Enter")
+            time.sleep(2.0)
+            pos = tmux("display-message", "-p", "-t", "t",
+                       "#{cursor_x},#{cursor_y}").stdout.strip()
+            send("C-c")
+            wait_settled("$")
+            send("stty -icanon -echo; printf '\\033[3;5H\\033[6n'; "
+                 "dd bs=6 count=1 2>/dev/null | cat -v; stty icanon echo", "Enter")
+            lines = wait_text("[3;5R")
+            replied = any("[3;5R" in l for l in lines)
+            tmux("kill-server")
+            shutil.rmtree(home, ignore_errors=True)
+            return pos, replied
+
+        pos, replied = cpr_evidence({})
+        check("cpr bottom: ESC[3;5H really puts the cursor at row 3 col 5",
+              pos == "4,2", "cursor_x,cursor_y=%s" % pos)
+        check("cpr bottom: the reply says 3;5", replied)
+        pos, replied = cpr_evidence({"candidate_bar_position": "top"})
+        check("cpr top: ESC[3;5H lands on screen row 4 (origin mode)",
+              pos == "4,3", "cursor_x,cursor_y=%s" % pos)
+        check("cpr top: the reply stays in child coordinates 3;5", replied)
     finally:
         tmux("kill-server")
 
