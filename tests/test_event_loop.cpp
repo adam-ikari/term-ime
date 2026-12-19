@@ -72,6 +72,22 @@ TEST_F(EventLoopWatchTest, SignalWatchRefusesSecondRegistration) {
     EXPECT_TRUE(loop.watch_signal(SIGUSR1, [](int) {}));
 }
 
+TEST(EventLoopSignalTest, WatchedSignalReachesTheCallback) {
+    EventLoop loop;
+    int got = 0;
+    ASSERT_TRUE(loop.watch_signal(SIGUSR1, [&](int signum) {
+        got = signum;
+        loop.stop();
+    }));
+    // A fallback timer keeps a regression (callback never invoked) a failed
+    // EXPECT instead of a hung test.
+    loop.set_timer([&] { loop.stop(); }, 2000, false);
+    raise(SIGUSR1);  // handled by libuv's own handler, delivered during run()
+    loop.run();
+    EXPECT_EQ(got, SIGUSR1);
+    loop.unwatch_signal(SIGUSR1);
+}
+
 TEST(EventLoopIoTest, DataReachesTheCallback) {
     EventLoop loop;
     int fds[2];
