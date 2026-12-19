@@ -2,7 +2,6 @@
 """Quick end-to-end test for term-ime."""
 
 import os
-import sys
 import time
 import pty
 import select
