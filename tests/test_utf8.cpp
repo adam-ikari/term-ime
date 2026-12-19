@@ -358,6 +358,14 @@ TEST_F(Utf8Test, StringBodyBelOnlyEndsOsc) {
     EXPECT_EQ(body.feed(0x07), terminal::StringBody::Event::Terminated);
 }
 
+TEST_F(Utf8Test, StringBodyKeepsFourByteSequences) {
+    terminal::StringBody body;
+    body.begin(true);  // OSC
+    for (uint8_t b : {0xF0, 0x9F, 0x98, 0x80})  // 😀
+        EXPECT_EQ(body.feed(b), terminal::StringBody::Event::Body) << "byte " << std::hex << int(b);
+    EXPECT_EQ(body.feed(0x07), terminal::StringBody::Event::Terminated);
+}
+
 TEST_F(Utf8Test, StringBodyReportsEscAndResyncsOnBadContinuation) {
     terminal::StringBody body;
     body.begin(true);
