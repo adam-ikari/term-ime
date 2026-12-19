@@ -130,6 +130,38 @@ def send(fd, data):
     except OSError:
         pass
 
+
+def dump_failure_evidence(home, config_home):
+    """Print what the next failing run needs to name its own cause.
+
+    The app's log is the only evidence source: librime's LOG(ERROR) is compiled
+    out of this build. A CI failure is gone once the job ends, so the tail has
+    to be in the job output, not only in the kept temp dir.
+    """
+    def tail(path, limit=40):
+        try:
+            with open(path, errors="replace") as f:
+                lines = f.readlines()
+        except OSError as exc:
+            print(f"  (unreadable: {exc})")
+            return
+        print(f"--- {path} (last {min(len(lines), limit)} of {len(lines)} lines) ---")
+        print("".join(lines[-limit:]).rstrip())
+
+    tail(os.path.join(home, ".cache", "term-ime", "term-ime.log"))
+    tail(os.path.join(config_home, "term-ime", "config.json"), limit=20)
+    rime_user = os.path.join(home, ".local", "share", "term-ime")
+    print(f"--- {rime_user} (rime user dir) ---")
+    count = 0
+    for root, _dirs, files in os.walk(rime_user):
+        for name in sorted(files):
+            path = os.path.join(root, name)
+            print(f"  {os.path.relpath(path, rime_user)} {os.path.getsize(path)}")
+            count += 1
+            if count >= 30:
+                print("  ...")
+                return
+
 def test_settings_panel():
     """Test settings panel operations."""
     print("=" * 60)
@@ -179,6 +211,8 @@ def test_settings_panel():
     fcntl.fcntl(master_fd, fcntl.F_SETFL, flags | os.O_NONBLOCK)
 
     results = []
+
+    keep_evidence = True  # cleared only when every check passed
 
     def drain(fd):
         """Discard unread output left over from a previous frame."""
@@ -417,9 +451,12 @@ def test_settings_panel():
             print(f"  [{status}] {name}")
         print(f"\nTotal: {passed}/{total} passed")
 
+        keep_evidence = passed != total
         return passed == total
 
     finally:
+        if keep_evidence:
+            dump_failure_evidence(home, config_home)
         try:
             os.kill(pid, signal.SIGKILL)
             os.waitpid(pid, 0)
