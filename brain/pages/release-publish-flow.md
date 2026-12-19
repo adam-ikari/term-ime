@@ -5,7 +5,7 @@ category: concept
 status: active
 tags: [release, ci]
 created: "2026-09-29T00:41:51"
-updated: "2026-12-20T05:25:11"
+updated: "2026-12-20T05:44:06"
 ---
 
 <!-- compiled_truth -->
@@ -154,5 +154,11 @@ updated: "2026-12-20T05:25:11"
 - time: 2026-12-20T05:25:11
   kind: evidence
   summary: "v1.3.0 的静态 release 演练：干净树（git archive v1.3.0 + submodule pin）+ release.yml 同款参数（Release、BUILD_SHARED_LIBS=OFF、-static -static-libgcc -static-libstdc++）构建成功，file/ldd 均为完全静态（not a dynamic executable），ctest 226/226（79.8s）。本机是 Ubuntu 22.04 + GCC 11.4，与 CI runner 同基座，所以这个演练对 tag 出包有代表性。构建目录已删。"
+  source: "2026-12-20 巡检"
+  affects: [release-publish-flow]
+
+- time: 2026-12-20T05:44:06
+  kind: evidence
+  summary: "v1.3.0 静态产物的完整 e2e 演练：同一干净树 + release 参数（完全静态）下 ctest 226/226（81.2s）与 run-e2e.sh 全部套件 0 failed。此前静态演练只跑过 ctest；这次把 release.yml tests 闸门的 e2e 部分也在本地预演了。构建目录已删。"
   source: "2026-12-20 巡检"
   affects: [release-publish-flow]
