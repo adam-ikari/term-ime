@@ -435,11 +435,16 @@ add_executable(term-ime-tests
     tests/test_child_output_filter.cpp
     tests/test_rime_engine.cpp
     tests/test_rime_data.cpp
+    tests/test_renderer_filter.cpp
 )
 
 target_link_libraries(term-ime-tests
     PRIVATE term-ime-lib
     PRIVATE term-core
+    # test_renderer_filter.cpp includes ui/renderer.hpp, whose FTXUI types are
+    # only headers until linked.
+    PRIVATE ftxui::dom
+    PRIVATE ftxui::screen
     PRIVATE GTest::gtest
     PRIVATE GTest::gtest_main
 )
