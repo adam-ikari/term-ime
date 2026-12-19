@@ -5,7 +5,7 @@ category: concept
 status: active
 tags: [release, ci]
 created: "2026-09-29T00:41:51"
-updated: "2026-12-19T18:24:44"
+updated: "2026-12-20T03:05:20"
 ---
 
 <!-- compiled_truth -->
@@ -16,11 +16,11 @@ updated: "2026-12-19T18:24:44"
 ## 顺序
 
 1. 改动经 **PR 合并**进 `master`（2026-10-13 起 master/release/pre-release 锁直推，见 [[branch-release-governance]]）。发布收尾项可先落在 `release` 分支再 PR 回 master；RC 走 `pre-release` 分支打 `vX.Y.Z-rc.N`。
-2. `git tag -a vX.Y.Z` 并推 tag → `release.yml` 在 x86_64 + aarch64 两个 runner 上构建全静态二进制，产出 `term-ime-linux-<arch>.tar.gz` 与 `.sha256` sidecar，连同 `website/static/install.sh` 一起发成 GitHub Release（`generate_release_notes: true`）。**tag 含 `-` 自动标 prerelease**（不顶掉 releases/latest，install.sh 取的正是 latest）。到此发布完成，无后续步骤。
+2. `git tag -a vX.Y.Z` 并推 tag → `release.yml` 在 x86_64 + aarch64 两个 runner 上构建全静态二进制，产出 `term-ime-linux-<arch>.tar.xz` 与 `.sha256` sidecar，连同 `website/static/install.sh` 一起发成 GitHub Release（`generate_release_notes: true`）。**tag 含 `-` 自动标 prerelease**（不顶掉 releases/latest，install.sh 取的正是 latest）。到此发布完成，无后续步骤。
 
 ## 摘要从哪来
 
-`gh release view vX.Y.Z --json assets` 的 `digest` 与 release.yml 自己 `sha256sum` 出来的 `.tar.gz.sha256` sidecar 应当逐字相同；两个来源对上一次，再独立 `curl` 下载 tar 复算一次 sha256（v1.1.3 三步全对上）。只信 sidecar 或只信 API 都不够：前者证明构建自洽，后者证明 URL 真的在发那个字节。
+`gh release view vX.Y.Z --json assets` 的 `digest` 与 release.yml 自己 `sha256sum` 出来的 `.tar.xz.sha256` sidecar 应当逐字相同；两个来源对上一次，再独立 `curl` 下载 tar 复算一次 sha256（v1.1.3 三步全对上）。只信 sidecar 或只信 API 都不够：前者证明构建自洽，后者证明 URL 真的在发那个字节。
 
 ## 网站
 
@@ -143,4 +143,10 @@ updated: "2026-12-19T18:24:44"
   kind: evidence
   summary: "2026-12-19：本机复现 tarball 用户路径。按 release.yml 打包（bin/ti + term-ime 别名 + rime-data + translations + LICENSE/LICENSES），起本地 HTTP，install.sh 校验 sha256 后装到临时前缀；装好的 bin/ti 在 PTY 里启动、部署词库、nihao 出「你好」、quit chord 退出 0。CI 的 install-test 只做静态断言，这次运行了二进制。"
   source: "本次巡检：/tmp/opencode/verify_tarball.sh"
+  affects: [release-publish-flow]
+
+- time: 2026-12-20T03:05:20
+  kind: decision
+  summary: "正文的发布产物扩展名对齐现状：v1.2.1 起 tarball 是 .tar.xz，正文仍写 .tar.gz"
+  source: "2026-12-20 巡检：release.yml 实际产出 .tar.xz"
   affects: [release-publish-flow]
