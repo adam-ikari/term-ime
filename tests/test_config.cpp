@@ -333,3 +333,29 @@ TEST_F(ConfigTest, CandidateBarPositionIsSanitized) {
 
     std::remove(path.c_str());
 }
+
+// The save contract (brain config-save-never-throws): a filesystem failure is
+// reported as false, never thrown -- App calls it from the settings close path
+// with no catch around it.
+TEST_F(ConfigTest, SaveNeverThrowsOnAnUnwritablePath) {
+    AppConfig config;
+    bool ok = true;
+    EXPECT_NO_THROW(ok = config.save("/nonexistent-dir/term-ime/config.json"));
+    EXPECT_FALSE(ok);
+}
+
+TEST_F(ConfigTest, SaveLoadRoundTrip) {
+    const std::string path = "/tmp/term-ime-config-roundtrip.json";
+    AppConfig config;
+    config.ui_language = "en";
+    config.max_candidates = 5;
+    config.candidate_bar_position = "top";
+    config.fuzzy_groups = {"zh_z", "nose"};
+    ASSERT_TRUE(config.save(path));
+    const AppConfig back = AppConfig::load(path);
+    EXPECT_EQ(back.ui_language, "en");
+    EXPECT_EQ(back.max_candidates, 5);
+    EXPECT_EQ(back.candidate_bar_position, "top");
+    EXPECT_EQ(back.fuzzy_groups, (std::vector<std::string>{"zh_z", "nose"}));
+    std::remove(path.c_str());
+}
