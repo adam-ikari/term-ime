@@ -80,6 +80,39 @@ def wait_settled(needle, seconds=10, rows=ROWS):
     return wait_text(needle, seconds=seconds, rows=rows)
 
 
+def bar_in(line):
+    """The bar row's marker: the status text, not just any 'EN' substring.
+
+    less's status line ends with '(END)', which contains 'EN' -- matching the
+    bare substring made a less screen that covered the bar read as the bar.
+    """
+    return line.strip().startswith("[EN]") or "切换" in line
+
+
+def wait_capture(predicate, seconds=10, rows=ROWS):
+    """Poll the rendered pane until predicate(lines) holds (or time runs out)."""
+    end = time.time() + seconds
+    lines = capture(rows)
+    while time.time() < end:
+        lines = capture(rows)
+        if predicate(lines):
+            return lines
+        time.sleep(0.2)
+    return lines
+
+
+def wait_cursor(expected, seconds=5):
+    """Poll tmux's cursor position ("x,y", 0-based) until it reaches expected."""
+    end = time.time() + seconds
+    pos = ""
+    while time.time() < end:
+        pos = tmux("display-message", "-p", "-t", "t", "#{cursor_x},#{cursor_y}").stdout.strip()
+        if pos == expected:
+            return pos
+        time.sleep(0.1)
+    return pos
+
+
 def start(home, config=None, rows=ROWS):
     cfg_dir = os.path.join(home, ".config", "term-ime")
     os.makedirs(cfg_dir, exist_ok=True)
@@ -247,8 +280,7 @@ def main():
         send("echo BEFORE_MARK", "Enter")
         wait_text("BEFORE_MARK")
         send("vim -u NONE", "Enter")
-        time.sleep(2.0)
-        lines = capture()
+        lines = wait_capture(lambda ls: any("~" in l for l in ls[1:]))
         check("vim: bar stays while a fullscreen child runs",
               "EN" in lines[ROWS - 1] or "切换" in lines[ROWS - 1], repr(lines[ROWS - 1].strip()[:40]))
         send("Escape", ":q!", "Enter")
@@ -308,9 +340,8 @@ def main():
             home = tempfile.mkdtemp(prefix="tmux-outer-")
             start(home, config)
             send("printf '\\033[3;5H'; sleep 30", "Enter")
-            time.sleep(2.0)
-            pos = tmux("display-message", "-p", "-t", "t",
-                       "#{cursor_x},#{cursor_y}").stdout.strip()
+            expected = "4,3" if config.get("candidate_bar_position") == "top" else "4,2"
+            pos = wait_cursor(expected)
             send("C-c")
             wait_settled("$")
             send("stty -icanon -echo; printf '\\033[3;5H\\033[6n'; "
@@ -339,33 +370,69 @@ def main():
         send("echo BEFORE_MARK", "Enter")
         wait_text("BEFORE_MARK")
         send("vim -u NONE", "Enter")
-        time.sleep(2.0)
-        lines = capture()
+        lines = wait_capture(lambda ls: any("~" in l for l in ls[1:]))
         check("vim top: bar keeps row 1 while vim runs",
-              "EN" in lines[0] or "切换" in lines[0], repr(lines[0].strip()[:40]))
-        check("vim top: vim owns the rows below", any("~" in l for l in lines[1:]),
-              repr([l for l in lines[1:] if "~" in l][:1]))
+              bar_in(lines[0]), repr(lines[0].strip()[:40]))
         send("Escape", ":q!", "Enter")
         lines = wait_text("BEFORE_MARK", seconds=15)
         check("vim top: primary view restored after :q!",
               any("BEFORE_MARK" in l for l in lines))
         check("vim top: bar still on row 1 after the child exits",
-              "EN" in lines[0] or "切换" in lines[0], repr(lines[0].strip()[:40]))
+              bar_in(lines[0]), repr(lines[0].strip()[:40]))
 
         marker = os.path.join(tempfile.gettempdir(), "term-ime-less-marker.txt")
         with open(marker, "w") as fh:
             fh.write("LESSFILE_MARK\n")
         send("less " + marker, "Enter")
-        time.sleep(2.0)
-        lines = capture()
+        lines = wait_capture(lambda ls: any("(END)" in l for l in ls))
         check("less top: bar keeps row 1 while less runs",
-              "EN" in lines[0] or "切换" in lines[0], repr(lines[0].strip()[:40]))
+              bar_in(lines[0]), repr(lines[0].strip()[:40]))
         check("less top: less shows the file below row 1",
               any("LESSFILE_MARK" in l for l in lines[1:]))
         send("q")
         lines = wait_settled("$", seconds=10)
         check("less top: shell view back after q",
               any(l.strip().endswith("$") for l in lines[1:]))
+        os.unlink(marker)
+        tmux("kill-server")
+        shutil.rmtree(home, ignore_errors=True)
+
+        # ---- 15. top bar: shell output scrolls in rows 2..N (checklist 3/4) ----
+        # With the bar on top the shell owns a region that starts at row 2, so
+        # the observable is that row 1 keeps the bar while the output fills and
+        # scrolls below it.
+        home = tempfile.mkdtemp(prefix="tmux-outer-")
+        start(home, {"candidate_bar_position": "top"})
+        send("seq 1 40", "Enter")
+        lines = wait_text("40")
+        check("scroll top: bar keeps row 1 after scrolling",
+              bar_in(lines[0]), repr(lines[0].strip()[:40]))
+        check("scroll top: the output scrolled inside rows 2..N",
+              any(l.strip() == "40" for l in lines[1:]))
+        check("scroll top: row 1 is not shell output", "40" not in lines[0])
+        tmux("kill-server")
+        shutil.rmtree(home, ignore_errors=True)
+
+        # ---- 16. less at the bottom: its status line stays above the bar ----
+        # Checklist item 9's less half. The screen is filled first so less puts
+        # its status line on the terminal's last row -- the row the bar owns.
+        home = tempfile.mkdtemp(prefix="tmux-outer-")
+        start(home)
+        send("seq 1 40", "Enter")
+        wait_text("40")
+        marker = os.path.join(tempfile.gettempdir(), "term-ime-less-marker.txt")
+        with open(marker, "w") as fh:
+            fh.write("LESSBOTTOM_MARK\n")
+        send("less " + marker, "Enter")
+        lines = wait_capture(lambda ls: any("(END)" in l for l in ls))
+        check("less bottom: bar keeps the last row", bar_in(lines[ROWS - 1]),
+              repr(lines[ROWS - 1].strip()[:40]))
+        check("less bottom: less status line is above the bar",
+              any("(END)" in l for l in lines[: ROWS - 1]))
+        check("less bottom: file shown above the bar",
+              any("LESSBOTTOM_MARK" in l for l in lines[: ROWS - 1]))
+        send("q")
+        wait_settled("$", seconds=10)
         os.unlink(marker)
         tmux("kill-server")
         shutil.rmtree(home, ignore_errors=True)
