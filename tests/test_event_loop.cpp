@@ -72,6 +72,46 @@ TEST_F(EventLoopWatchTest, SignalWatchRefusesSecondRegistration) {
     EXPECT_TRUE(loop.watch_signal(SIGUSR1, [](int) {}));
 }
 
+TEST(EventLoopIoTest, DataReachesTheCallback) {
+    EventLoop loop;
+    int fds[2];
+    ASSERT_EQ(pipe(fds), 0);
+    std::string got;
+    ASSERT_TRUE(loop.watch_fd(fds[0], [&](const char* data, size_t len) {
+        got.append(data, len);
+        loop.stop();
+    }));
+    ASSERT_EQ(write(fds[1], "hi", 2), 2);
+    loop.run();
+    EXPECT_EQ(got, "hi");
+    loop.unwatch_fd(fds[0]);
+    close(fds[0]);
+    close(fds[1]);
+}
+
+TEST(EventLoopIoTest, EofDropsTheWatchAndNotifiesOnce) {
+    // A closed peer keeps the fd "readable" forever; the loop must drop the
+    // watch (or uv_run spins at 100% CPU) and tell the owner once with
+    // (nullptr, 0). App uses that signal to notice the shell is gone.
+    EventLoop loop;
+    int fds[2];
+    ASSERT_EQ(pipe(fds), 0);
+    int calls = 0;
+    ASSERT_TRUE(loop.watch_fd(fds[0], [&](const char* data, size_t len) {
+        ++calls;
+        EXPECT_EQ(data, nullptr);
+        EXPECT_EQ(len, 0u);
+        loop.stop();
+    }));
+    close(fds[1]);  // no writer left -> EOF on the read end
+    loop.run();
+    EXPECT_EQ(calls, 1);
+    // The watch was dropped: a second run has nothing left to fire.
+    loop.run();
+    EXPECT_EQ(calls, 1);
+    close(fds[0]);
+}
+
 // Timer life cycle: uv_close() is asynchronous and the wrapper is freed by the
 // close callback, so clearing a timer -- especially from inside its own
 // callback, which is exactly what the orphaned-ESC timeout does -- is the kind
