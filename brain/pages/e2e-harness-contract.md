@@ -5,7 +5,7 @@ category: concept
 status: active
 tags: [testing, pty, harness]
 created: "2026-09-15T03:17:45"
-updated: "2026-12-20T06:26:25"
+updated: "2026-12-20T06:47:01"
 ---
 
 <!-- compiled_truth -->
@@ -521,5 +521,11 @@ EIO（不是空 EOF），即 term-ime 死在打开设置面板的过程中。旧
 - time: 2026-12-20T06:26:25
   kind: evidence
   summary: "ASan 下跑 monkey（fuzz_drive，15 轮）：前 3 轮在 step 0 报 no repaint，同 seed（8431-8433）在 Release 全过；把探针超时从 3s 提到 15s 仍报。判断是 ASan 下启动/部署慢过探针窗口，不是 hang。ASan 的 monkey 结果只用来找崩溃/内存错误，no repaint 必须回 Release 复核。"
+  source: "2026-12-20 巡检"
+  affects: [e2e-harness-contract]
+
+- time: 2026-12-20T06:47:01
+  kind: evidence
+  summary: "ASan+UBSan 下 20 轮随机 monkey（20×40 动作，预热共享 HOME）全部 clean，无 sanitizer 报告。这是 FUZZ_REUSE_HOME 修好启动部署慢的问题之后第一次有意义的 ASan monkey 长跑；此前同条件下的 no repaint 全是噪声。"
   source: "2026-12-20 巡检"
   affects: [e2e-harness-contract]
