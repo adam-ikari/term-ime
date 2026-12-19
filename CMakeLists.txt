@@ -232,7 +232,6 @@ add_library(term-terminal STATIC
     src/ui/jsx.cpp
     src/ui/components.cpp
     src/ui/settings.cpp
-    src/util/logger.cpp
 )
 
 target_include_directories(term-terminal
