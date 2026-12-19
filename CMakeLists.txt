@@ -227,6 +227,7 @@ add_library(term-terminal STATIC
     src/terminal/pty.cpp
     src/terminal/screen.cpp
     src/terminal/parser.cpp
+    src/terminal/child_output_filter.cpp
     src/ui/renderer.cpp
     src/ui/jsx.cpp
     src/ui/components.cpp
@@ -432,6 +433,7 @@ add_executable(term-ime-tests
     tests/test_pty_stall.cpp
     tests/test_event_loop.cpp
     tests/test_language.cpp
+    tests/test_child_output_filter.cpp
     tests/test_rime_data.cpp
 )
 

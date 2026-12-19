@@ -1,4 +1,5 @@
 #include "renderer.hpp"
+#include "../terminal/child_output_filter.hpp"
 #include "../util/utf8.hpp"
 #include "../util/i18n.hpp"
 #include "jsx.hpp"
@@ -201,35 +202,6 @@ void Renderer::forward_output(const char* data, size_t len) {
             pending_csi_.resize(kMaxPendingCsi);
     };
 
-    // True when a DEC private mode list ("?1049" or "?25;1049") contains one.
-    auto has_private_mode = [](const std::string& params, const char* mode) {
-        if (params.empty() || params[0] != '?')
-            return false;
-        size_t start = 1;
-        for (;;) {
-            const size_t sep = params.find(';', start);
-            const std::string field =
-                params.substr(start, sep == std::string::npos ? std::string::npos : sep - start);
-            if (field == mode)
-                return true;
-            if (sep == std::string::npos)
-                return false;
-            start = sep + 1;
-        }
-    };
-    // First numeric parameter; missing or empty means the CSI default (1).
-    auto nparam = [](const std::string& params) {
-        int n = 0;
-        bool any = false;
-        for (char p : params) {
-            if (p < '0' || p > '9')
-                break;
-            n = n * 10 + (p - '0');
-            any = true;
-        }
-        return any ? n : 1;
-    };
-
     std::string out;
     out.reserve(scan.size());
     size_t i = 0;
@@ -394,12 +366,8 @@ void Renderer::forward_output(const char* data, size_t len) {
         const char final = scan[k];
 
         // Sequences the child may not impose on the outer terminal.
-        const bool alt_buffer = has_private_mode(params, "47") || has_private_mode(params, "1047") ||
-                                has_private_mode(params, "1049");
-        const bool drop = final == 'r' || (final == 'p' && params == "!") ||
-                          ((final == 'h' || final == 'l') &&
-                           (alt_buffer || has_private_mode(params, "6") || has_private_mode(params, "69") ||
-                            has_private_mode(params, "1048")));
+        const bool alt_buffer = terminal::IsAltBufferSwitch(params);
+        const bool drop = terminal::ChildCsiMustBeDropped(params, final);
         if (alt_buffer && final == 'l') {
             shell_restored_ = true;  // App repaints the restored primary screen
         }
@@ -411,11 +379,11 @@ void Renderer::forward_output(const char* data, size_t len) {
         } else if (params == "1" && (final == 'J' || final == 'K') && last_row > 0 && cur_row_ == bar_row) {
             bar_dirty_ = true;
         } else if ((final == 'H' || final == 'f') && last_row > 0) {
-            cur_row_ = std::max(1, std::min(nparam(params) + cup_offset, last_row));
+            cur_row_ = std::max(1, std::min(terminal::FirstParam(params) + cup_offset, last_row));
             if (cur_row_ == bar_row)
                 bar_dirty_ = true;
         } else if ((final == 'A' || final == 'B') && last_row > 0) {
-            const int n = nparam(params);
+            const int n = terminal::FirstParam(params);
             cur_row_ = (final == 'A') ? (cur_row_ - n < 1 ? 1 : cur_row_ - n)
                                       : (cur_row_ + n > last_row ? last_row : cur_row_ + n);
             if (cur_row_ == bar_row)
