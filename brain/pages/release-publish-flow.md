@@ -5,7 +5,7 @@ category: concept
 status: active
 tags: [release, ci]
 created: "2026-09-29T00:41:51"
-updated: "2026-12-18T23:25:13"
+updated: "2026-12-19T18:24:44"
 ---
 
 <!-- compiled_truth -->
@@ -137,4 +137,10 @@ updated: "2026-12-18T23:25:13"
   kind: decision
   summary: Rewrote compiled_truth to the new best understanding
   source: brain update-truth
+  affects: [release-publish-flow]
+
+- time: 2026-12-19T18:24:44
+  kind: evidence
+  summary: "2026-12-19：本机复现 tarball 用户路径。按 release.yml 打包（bin/ti + term-ime 别名 + rime-data + translations + LICENSE/LICENSES），起本地 HTTP，install.sh 校验 sha256 后装到临时前缀；装好的 bin/ti 在 PTY 里启动、部署词库、nihao 出「你好」、quit chord 退出 0。CI 的 install-test 只做静态断言，这次运行了二进制。"
+  source: "本次巡检：/tmp/opencode/verify_tarball.sh"
   affects: [release-publish-flow]
