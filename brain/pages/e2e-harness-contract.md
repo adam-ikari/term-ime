@@ -5,7 +5,7 @@ category: concept
 status: active
 tags: [testing, pty, harness]
 created: "2026-09-15T03:17:45"
-updated: "2026-12-20T03:39:52"
+updated: "2026-12-20T06:26:25"
 ---
 
 <!-- compiled_truth -->
@@ -515,5 +515,11 @@ EIO（不是空 EOF），即 term-ime 死在打开设置面板的过程中。旧
 - time: 2026-12-20T03:39:52
   kind: evidence
   summary: "ASan+UBSan 下 14 套 python e2e 全过（TERM_IME_E2E_TIMEOUT_SCALE=3、detect_leaks=0、abort_on_error=1）：0 failed，无 sanitizer 报告。此前记录的「部分套件在 ASan 下会超时」在超时倍率下不复现，ASan e2e 可作为整套巡检而不是只看单个交互。"
+  source: "2026-12-20 巡检"
+  affects: [e2e-harness-contract]
+
+- time: 2026-12-20T06:26:25
+  kind: evidence
+  summary: "ASan 下跑 monkey（fuzz_drive，15 轮）：前 3 轮在 step 0 报 no repaint，同 seed（8431-8433）在 Release 全过；把探针超时从 3s 提到 15s 仍报。判断是 ASan 下启动/部署慢过探针窗口，不是 hang。ASan 的 monkey 结果只用来找崩溃/内存错误，no repaint 必须回 Release 复核。"
   source: "2026-12-20 巡检"
   affects: [e2e-harness-contract]
