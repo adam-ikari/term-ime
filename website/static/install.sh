@@ -30,18 +30,22 @@ Options:
 Install modes:
   User install (default):
     curl -fsSL .../install.sh | bash
-    # Installs to ~/.local/bin/term-ime — no sudo needed
+    # Installs to ~/.local/bin/ti (term-ime is a compatibility alias) — no sudo needed
 
   System install:
     curl -fsSL .../install.sh | bash -s -- --prefix /usr/local
-    # Installs to /usr/local/bin/term-ime — may need sudo
+    # Installs to /usr/local/bin/ti (term-ime is a compatibility alias) — may need sudo
 EOF
 }
 
 while [[ $# -gt 0 ]]; do
     case "$1" in
-        --version) VERSION="$2"; shift 2 ;;
-        --prefix)  PREFIX="$2";  shift 2 ;;
+        --version)
+            [[ $# -ge 2 ]] || { echo "error: --version needs a value" >&2; exit 1; }
+            VERSION="$2"; shift 2 ;;
+        --prefix)
+            [[ $# -ge 2 ]] || { echo "error: --prefix needs a value" >&2; exit 1; }
+            PREFIX="$2";  shift 2 ;;
         -h|--help) print_usage; exit 0 ;;
         *) echo "Unknown option: $1" >&2; print_usage; exit 1 ;;
     esac
