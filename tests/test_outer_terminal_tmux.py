@@ -436,6 +436,32 @@ def main():
         os.unlink(marker)
         tmux("kill-server")
         shutil.rmtree(home, ignore_errors=True)
+
+        # ---- 17. settings overlay over a fullscreen child, bar on top ----
+        # The deepest combination: origin mode and margins are on for the top
+        # bar, the panel drawing turns origin mode off, and the child owns the
+        # alternate screen. Closing must restore the child's screen and the top
+        # layout; quitting the child must restore the shell.
+        home = tempfile.mkdtemp(prefix="tmux-outer-")
+        start(home, {"candidate_bar_position": "top"})
+        marker = os.path.join(home, "vim-marker.txt")
+        with open(marker, "w") as fh:
+            fh.write("TOPOVERLAY_MARK\n")
+        send("vim -u NONE " + marker, "Enter")
+        wait_capture(lambda ls: any("TOPOVERLAY_MARK" in l for l in ls))
+        send("C-a", "s")
+        lines = wait_text("界面语言", seconds=10)
+        check("overlay top: panel opens over the child", any("界面语言" in l for l in lines))
+        send("Escape")
+        lines = wait_text("TOPOVERLAY_MARK", seconds=10)
+        check("overlay top: child screen restored after closing",
+              any("TOPOVERLAY_MARK" in l for l in lines))
+        check("overlay top: bar back on row 1", bar_in(lines[0]), repr(lines[0].strip()[:40]))
+        send("Escape", ":q!", "Enter")
+        lines = wait_settled("$", seconds=15)
+        check("overlay top: child quits cleanly", any(l.strip().endswith("$") for l in lines))
+        tmux("kill-server")
+        shutil.rmtree(home, ignore_errors=True)
     finally:
         tmux("kill-server")
 
