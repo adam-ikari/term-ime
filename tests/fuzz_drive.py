@@ -39,6 +39,11 @@ pass as ok).
 Usage:
     python3 tests/fuzz_drive.py [rounds] [steps_per_round] [seed]
 
+FUZZ_REUSE_HOME=1 runs every round in one warm HOME (/tmp/fuzz_home_shared)
+instead of a fresh one per seed. The sanitizer build's deploy outlasts the
+liveness probe, so without it every ASan round reports a false "no repaint";
+pre-warm the home with a Release round first.
+
 Not wired into CI: a round pays the librime deploy (polled until the bar is
 painted, ~6s idle) plus 20ms per step, so it is a tool to run deliberately,
 not on every push.
@@ -523,8 +528,17 @@ def main():
         acts = [ms.weighted_action(rng, bias) for _ in range(steps)]
         # Fresh HOME per round: reusing one would let a crashed round poison the
         # next, and a half-deployed dictionary looks like a startup failure.
-        home = "/tmp/fuzz_home_%d" % seed
-        os.system("rm -rf %s && mkdir -p %s" % (home, home))
+        # FUZZ_REUSE_HOME=1 keeps ONE warm home instead: the sanitizer build's
+        # deploy takes far longer than the liveness probe's patience, so every
+        # fresh-home round would report a false "no repaint". Pre-warm that home
+        # with one Release round first; a crashed round poisoning the next is
+        # the accepted trade when inspecting under ASan.
+        if os.environ.get("FUZZ_REUSE_HOME") == "1":
+            home = "/tmp/fuzz_home_shared"
+            os.makedirs(home, exist_ok=True)
+        else:
+            home = "/tmp/fuzz_home_%d" % seed
+            os.system("rm -rf %s && mkdir -p %s" % (home, home))
         status, detail = drive(acts, home)
         label = "round %d seed=%d bias=%s" % (r, seed, bias)
         if status == "ok":
