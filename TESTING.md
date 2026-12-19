@@ -347,7 +347,7 @@ Ctrl+A → 按 'x'
 
 `./tools/coverage.sh` 建一棵带 `--coverage` 的树跑完整 CTest，再用 `gcovr` 输出 `src/` 的行覆盖率。e2e 不在这个数字里：它驱动的是真实二进制而不是 gtest 进程，所以 Renderer/App 在这里显示低覆盖率是预期的；要看的是逐个文件的数字，可单测的模块偏低才是补测试的信号。
 
-2026-12-19 基线（单测）：TOTAL 58%；parser 99、screen 97、settings 98、language 98、components 94、event_loop 88、i18n 87、utf8 84、pty 74、rime_engine 57、jsx 29、renderer/main 0。
+2026-12-19 基线（单测，223 项全过）：TOTAL 63%；parser 99、screen 97、settings 98、language 98、components 94、event_loop 88、i18n 96、utf8 96、pty 74、rime_engine 62、jsx 29、renderer 28、main/app 0（后者靠 e2e）。
 
 ## 发布清单
 
