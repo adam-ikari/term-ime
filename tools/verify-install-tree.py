@@ -74,15 +74,18 @@ def wait_log(home, needle, seconds):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("build_dir", nargs="?", default=str(ROOT / "build"))
+    ap.add_argument("--prefix",
+                    help="verify an existing install tree instead of running cmake --install "
+                         "(e.g. the prefix install.sh just populated)")
     ap.add_argument("--keep", action="store_true", help="keep the prefix and HOME for debugging")
     args = ap.parse_args()
 
     binary = Path(args.build_dir) / "term-ime"
-    if not binary.exists():
+    if args.prefix is None and not binary.exists():
         print(f"FAIL: {binary} not built")
         return 1
 
-    prefix = tempfile.mkdtemp(prefix="term-ime-install-")
+    prefix = args.prefix or tempfile.mkdtemp(prefix="term-ime-install-")
     home = tempfile.mkdtemp(prefix="term-ime-install-home-")
     failures = 0
 
@@ -93,9 +96,10 @@ def main():
             failures += 1
 
     try:
-        inst = subprocess.run(["cmake", "--install", args.build_dir, "--prefix", prefix],
-                              capture_output=True, text=True)
-        check("cmake --install succeeds", inst.returncode == 0, inst.stderr.strip()[-90:])
+        if args.prefix is None:
+            inst = subprocess.run(["cmake", "--install", args.build_dir, "--prefix", prefix],
+                                  capture_output=True, text=True)
+            check("cmake --install succeeds", inst.returncode == 0, inst.stderr.strip()[-90:])
         check("bin/term-ime installed", (Path(prefix) / "bin" / "term-ime").exists())
         # ti is the documented primary command; the tarball ships it and the
         # install tree must agree.
@@ -167,7 +171,8 @@ def main():
         check("quit chord exits 0", status == 0, f"status={status}")
     finally:
         if not args.keep:
-            shutil.rmtree(prefix, ignore_errors=True)
+            if args.prefix is None:
+                shutil.rmtree(prefix, ignore_errors=True)
             shutil.rmtree(home, ignore_errors=True)
         else:
             print(f"kept: prefix={prefix} home={home}")

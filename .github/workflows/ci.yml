@@ -226,6 +226,7 @@ jobs:
         sleep 1
 
         PREFIX="$(mktemp -d)/ime"
+        echo "PREFIX=$PREFIX" >> "$GITHUB_ENV"
         TERM_IME_DOWNLOAD_BASE="http://127.0.0.1:8899" \
           bash website/static/install.sh --version v9.9.9 --prefix "$PREFIX" \
           | tee /tmp/install.log
@@ -246,6 +247,12 @@ jobs:
         test -f "$PREFIX/share/term-ime/rime-data/essay.txt"
         test -f "$PREFIX/share/term-ime/translations/zh-CN.json"
         echo "OK: install-test passed"
+
+    - name: Run the installed binary (PTY smoke)
+      # The assertions above inspect the installed tree but never execute it.
+      # This starts bin/ti from the prefix install.sh populated: startup,
+      # dictionary deploy and one pinyin -> candidate conversion.
+      run: python3 tools/verify-install-tree.py --prefix "$PREFIX"
 
     - name: Installer explains an API failure instead of dying on a bare curl error
       # This path was untested, so it silently rotted: `set -euo pipefail` made
