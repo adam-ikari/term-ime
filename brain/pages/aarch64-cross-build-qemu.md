@@ -5,7 +5,7 @@ category: reference
 status: active
 tags: [aarch64, cross-compile, qemu, testing]
 created: "2026-12-19T02:49:53"
-updated: "2026-12-19T17:09:45"
+updated: "2026-12-19T17:27:06"
 ---
 
 <!-- compiled_truth -->
@@ -26,7 +26,7 @@ updated: "2026-12-19T17:09:45"
 
 - 2026-12-19 全套 14 个套件在 qemu 下跑过：**13 套全过**，只有 `test_e2e.py` 3/5 —— 它的 20 s 就绪门在模拟速度下超时（首帧只到「初始化中...」），而按键到达后输入本身正常。这是速度问题，不是产品缺陷。
 - `tests/test_e2e.py` 的轮询超时现在乘 `TERM_IME_E2E_TIMEOUT_SCALE`（默认 1，原生时序不变）：`=4` 下 test_e2e 5/5。
-- 但这个变量只有 test_e2e.py 读。带 `TERM_IME_E2E_TIMEOUT_SCALE=4` 再跑全套是 **12/14**：`test_settings_panel_e2e` 与 `test_settings_e2e` 各自的 30 s 就绪门仍会超时（首帧只到「初始化中...」）。要让 qemu 下全套稳定，得让每个套件的就绪门都读这个倍率。
+- 带 `TERM_IME_E2E_TIMEOUT_SCALE=4` 再跑全套曾是 **12/14**：`test_settings_panel_e2e` 与 `test_settings_e2e` 的 30 s 就绪门不读倍率而超时。现在两套的 poll_until 也读倍率（85dd5b7），在 qemu 下实测 9/9 + 9/9，全套 14/14。
 - 通过的包括设置面板 e2e、设置、输入语言、简体候选、候选翻页、提示器、宽字符、显示配置（37/37）、配置消毒、模糊音（43/43）、标点与 1 MiB 粘贴投递。
 - 仍不作闸门：qemu 下的时序不代表真机，ctest 是当前可复现的 aarch64 闸门。但交叉 e2e 现在是可复现的巡检手段：
   `TERM_IME_E2E_TIMEOUT_SCALE=4 tools/run-e2e-cross.sh <aarch64 term-ime> qemu-aarch64-static -L /usr/aarch64-linux-gnu`。
@@ -72,6 +72,12 @@ updated: "2026-12-19T17:09:45"
   affects: [aarch64-cross-build-qemu]
 
 - time: 2026-12-19T17:09:45
+  kind: decision
+  summary: Rewrote compiled_truth to the new best understanding
+  source: brain update-truth
+  affects: [aarch64-cross-build-qemu]
+
+- time: 2026-12-19T17:27:06
   kind: decision
   summary: Rewrote compiled_truth to the new best understanding
   source: brain update-truth
