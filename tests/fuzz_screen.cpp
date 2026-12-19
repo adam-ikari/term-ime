@@ -75,6 +75,27 @@ Pen random_pen(Rng& rng) {
     pen.bg = static_cast<uint8_t>(rng.below(16));
     pen.reverse = rng.below(4) == 0;
     pen.underline = rng.below(4) == 0;
+    pen.italic = rng.below(4) == 0;
+    // Extended colors too: the alt-screen round trip below must preserve every
+    // field, and a plain 16-color pen would leave these untested.
+    if (rng.below(3) == 0) {
+        pen.fg_extended = true;
+        pen.fg_truecolor = rng.below(2) != 0;
+        if (pen.fg_truecolor)
+            pen.fg_rgb = Rgb{static_cast<uint8_t>(rng.below(256)), static_cast<uint8_t>(rng.below(256)),
+                            static_cast<uint8_t>(rng.below(256))};
+        else
+            pen.fg_index = static_cast<uint8_t>(rng.below(256));
+    }
+    if (rng.below(3) == 0) {
+        pen.bg_extended = true;
+        pen.bg_truecolor = rng.below(2) != 0;
+        if (pen.bg_truecolor)
+            pen.bg_rgb = Rgb{static_cast<uint8_t>(rng.below(256)), static_cast<uint8_t>(rng.below(256)),
+                            static_cast<uint8_t>(rng.below(256))};
+        else
+            pen.bg_index = static_cast<uint8_t>(rng.below(256));
+    }
     return pen;
 }
 
@@ -110,9 +131,15 @@ Snap snapshot(const Screen& s) {
 }
 
 bool same_cell(const Cell& a, const Cell& b) {
+    // Every rendered field: a round trip that drops extended colors or
+    // truecolor values is exactly as wrong as one that drops a glyph.
     return a.ch == b.ch && a.wide == b.wide && a.fg == b.fg && a.bg == b.bg &&
            a.bright == b.bright && a.bg_bright == b.bg_bright && a.reverse == b.reverse &&
-           a.italic == b.italic && a.underline == b.underline;
+           a.italic == b.italic && a.underline == b.underline && a.fg_extended == b.fg_extended &&
+           a.bg_extended == b.bg_extended && a.fg_truecolor == b.fg_truecolor &&
+           a.bg_truecolor == b.bg_truecolor && a.fg_index == b.fg_index && a.bg_index == b.bg_index &&
+           a.fg_rgb.r == b.fg_rgb.r && a.fg_rgb.g == b.fg_rgb.g && a.fg_rgb.b == b.fg_rgb.b &&
+           a.bg_rgb.r == b.bg_rgb.r && a.bg_rgb.g == b.bg_rgb.g && a.bg_rgb.b == b.bg_rgb.b;
 }
 
 bool same_snap(const Snap& a, const Snap& b) {
