@@ -55,6 +55,14 @@ jobs:
       # hand here, which is why a local `ctest` silently skipped them.
       run: cd build && ctest --output-on-failure
 
+    - name: Runtime smoke test (aarch64)
+      # ctest proves the aarch64 unit tests; this drives the real aarch64 binary
+      # through a PTY: startup, dictionary deploy and one pinyin -> candidate
+      # conversion. The e2e job covers the same suite on x86_64 only, so without
+      # this step nothing ever executed an ARM binary.
+      if: matrix.arch == 'aarch64'
+      run: python3 tests/test_e2e.py
+
     - name: Check TESTING.md test counts
       # The counts are derivable from the binaries; the hand-maintained table
       # has been stale twice. Fail the PR instead of letting it drift again.
