@@ -11,7 +11,7 @@
 | `test_utf8.cpp` | UTF-8 编解码、CJK 宽度、RoundTrip、字符串终止语义、StringBody | 87 |
 | `test_input_processor.cpp` | 输入处理器状态机、Ctrl+A 组合、ESC 序列、非 ASCII 边界 | 26 |
 | `test_config.cpp` | 配置加载/保存、语言配置序列化、默认值 | 15 |
-| `test_i18n.cpp` | 翻译加载、默认翻译、语言切换、key 完整性 | 11 |
+| `test_i18n.cpp` | 翻译加载、默认翻译、语言切换、key 完整性、坏文件回退 | 15 |
 | `test_ime_contract.cpp` | `ImeEngine` 公开契约：状态推进、`input()` 拒绝、`select()`/`cancel()`、`take_commit()` 排空、`paging()` 报页可达性 | 13 |
 | `test_pty.cpp` | `TxByteQueue` 出站队列单元行为 | 6 |
 | `test_rime_data.cpp` | 词典数据目录解析 + 随包出货的 OpenCC/词库数据与许可 | 9 |
@@ -19,7 +19,7 @@
 | `test_language.cpp` | LanguageManager：回退、启用过滤、next/prev 环绕、回调 | 8 |
 | `test_child_output_filter.cpp` | 子进程输出过滤：私有模式列表、CSI 默认参数、丢弃判定 | 4 |
 | `test_pty_stall.cpp` | 出站队列溢出：连续前缀不变量（PTY 集成） | 3 |
-| **合计** | | **193**（另有 8 个手工测试二进制注册在 CTest：`ctest -N` 共 201 项） |
+| **合计** | | **197**（另有 8 个手工测试二进制注册在 CTest：`ctest -N` 共 205 项） |
 
 **运行**: `./build/term-ime-tests`（或 `ctest --test-dir build`）
 
