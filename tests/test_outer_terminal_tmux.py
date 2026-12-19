@@ -18,6 +18,8 @@ Cases:
   4. CPR: the shadow's cursor-position reply must agree with the cursor
      position the outer terminal actually has (verify-bar-top-real-terminal
      items 11/12), in both bar positions -- top mode exercises origin mode.
+  5. runtime switch: changing the bar position from the panel moves the bar
+     to the last row when the panel closes (checklist item 8).
 
 Needs tmux; run in CI by the outer-terminal step (ci.yml).
 """
@@ -174,6 +176,34 @@ def main():
         top_row = panel_first_row({"candidate_bar_position": "top"})
         check("panel: same row with the bar on top", bottom_row is not None and bottom_row == top_row,
               "bottom=%s top=%s" % (bottom_row, top_row))
+
+        # ---- 6. switching the bar position from the panel at runtime ----
+        # Real-terminal checklist item 8. The row applies immediately
+        # (on_settings_change -> Renderer::set_bar_position), so after closing
+        # the panel the shell view must be redrawn for a bottom bar. The focused
+        # row is the only one whose value is bracketed, so '[顶部]' also proves
+        # the four Downs landed on the right row.
+        home = tempfile.mkdtemp(prefix="tmux-outer-")
+        lines = start(home, {"candidate_bar_position": "top"})
+        check("switch: starts with the bar on row 1", "EN" in lines[0] or "切换" in lines[0],
+              repr(lines[0][:40]))
+        send("C-a", "s")
+        wait_text("界面语言", seconds=10)
+        send("Down", "Down", "Down", "Down")
+        lines = wait_text("候选栏位置: [顶部]", seconds=5)
+        check("switch: panel row shows the current value", any("候选栏位置: [顶部]" in l for l in lines))
+        send("h")
+        lines = wait_text("候选栏位置: [底部]", seconds=5)
+        check("switch: h flips the value to bottom", any("候选栏位置: [底部]" in l for l in lines))
+        send("Escape")
+        lines = wait_settled("$", seconds=10)
+        bar = lines[ROWS - 1]
+        check("switch: bar moved to the last row after closing", "EN" in bar or "切换" in bar,
+              repr(bar.strip()[:60]))
+        check("switch: shell prompt is above the new bar",
+              any(l.strip().endswith("$") for l in lines[: ROWS - 1]))
+        tmux("kill-server")
+        shutil.rmtree(home, ignore_errors=True)
 
         # ---- 6. outer resize: the bar follows the new last row ----
         home = tempfile.mkdtemp(prefix="tmux-outer-")
