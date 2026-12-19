@@ -123,6 +123,13 @@ jobs:
       - name: Unit tests
         run: cd build && ctest --output-on-failure
 
+      - name: Runtime smoke test (aarch64)
+        # The ARM binary is shipped, so it must at least start, deploy the
+        # dictionary and convert one pinyin input before it goes out. ctest
+        # above never executes the binary itself.
+        if: matrix.arch == 'aarch64'
+        run: python3 tests/test_e2e.py
+
       - name: End-to-end tests
         # PTY-driven; enabled only on the arch where the harness is validated.
         if: matrix.e2e
