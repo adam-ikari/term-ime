@@ -104,3 +104,18 @@ TEST(TxByteQueueTest, OverflowKeepsTheOldestPrefixWasSent) {
     ASSERT_EQ(got.size(), TxByteQueue::kMaxBytes);
     EXPECT_TRUE(std::equal(got.begin(), got.end(), data.begin()));
 }
+
+// spawn() used to return true even when the shell could not be executed: the
+// child _exit()ed and the app ran until the dead pty hung up, exiting 0 with no
+// explanation. The error pipe makes the failure synchronous and reportable.
+TEST(PtySpawnTest, StartsTheConfiguredShell) {
+    Pty pty;
+    ASSERT_TRUE(pty.spawn("/bin/sh"));
+    EXPECT_GE(pty.fd(), 0);
+}
+
+TEST(PtySpawnTest, ReportsAnExecFailure) {
+    Pty pty;
+    EXPECT_FALSE(pty.spawn("/no/such/shell-for-term-ime"));
+    EXPECT_LT(pty.fd(), 0);
+}
