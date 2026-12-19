@@ -5,13 +5,13 @@ category: project
 status: active
 tags: [status, summary, backlog]
 created: "2026-12-20T03:14:44"
-updated: "2026-12-20T03:15:01"
+updated: "2026-12-20T03:15:57"
 ---
 
 <!-- compiled_truth -->
 ## 结论
 
-2026-12-20 巡检：**v1.3.0 已定版并打 annotated tag `v1.3.0`（commit `a8eca43`），未 push**，等 dev-ghost 确认。tag 之后又落了 7 个提交（外层终端测试、面板 e2e 证据、fuzz 工具修正、brain 对齐），当前 HEAD `9a8be97`。
+2026-12-20 巡检：**v1.3.0 已定版并打 annotated tag `v1.3.0`（commit `a8eca43`），未 push**，等 dev-ghost 确认。tag 之后又落了 6 个提交（外层终端测试、面板 e2e 证据、fuzz 工具修正、brain 对齐），当前 HEAD `9a8be97`。
 
 ## 12-19 18:06 之后新增
 
@@ -60,5 +60,11 @@ updated: "2026-12-20T03:15:01"
 - time: 2026-12-20T03:15:01
   kind: decision
   summary: "12-20 巡检：v1.3.0 已打 tag 待 push，外层终端验证扩到 41 项，各闸门复跑全绿"
+  source: "2026-12-20 巡检"
+  affects: [project-status-2026-12-20]
+
+- time: 2026-12-20T03:15:57
+  kind: decision
+  summary: "修正 tag 后的提交数：6 个（a8eca43..9a8be97），不是 7"
   source: "2026-12-20 巡检"
   affects: [project-status-2026-12-20]
