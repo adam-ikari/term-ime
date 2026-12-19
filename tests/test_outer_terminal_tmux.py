@@ -297,7 +297,7 @@ def main():
         start(home)
         send("echo BEFORE_MARK", "Enter")
         wait_text("BEFORE_MARK")
-        marker = os.path.join(tempfile.gettempdir(), "term-ime-vim-marker.txt")
+        marker = os.path.join(home, "vim-marker.txt")
         with open(marker, "w") as fh:
             fh.write("VIMFILE_MARK\n")
         send("vim -u NONE " + marker, "Enter")
@@ -380,7 +380,7 @@ def main():
         check("vim top: bar still on row 1 after the child exits",
               bar_in(lines[0]), repr(lines[0].strip()[:40]))
 
-        marker = os.path.join(tempfile.gettempdir(), "term-ime-less-marker.txt")
+        marker = os.path.join(home, "less-marker.txt")
         with open(marker, "w") as fh:
             fh.write("LESSFILE_MARK\n")
         send("less " + marker, "Enter")
@@ -420,7 +420,7 @@ def main():
         start(home)
         send("seq 1 40", "Enter")
         wait_text("40")
-        marker = os.path.join(tempfile.gettempdir(), "term-ime-less-marker.txt")
+        marker = os.path.join(home, "less-marker.txt")
         with open(marker, "w") as fh:
             fh.write("LESSBOTTOM_MARK\n")
         send("less " + marker, "Enter")
