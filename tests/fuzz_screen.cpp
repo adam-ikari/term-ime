@@ -82,10 +82,9 @@ void check_screen(const Screen& s, uint64_t seed) {
     check(s.rows() >= 1 && s.cols() >= 1, "positive geometry", seed);
     check(s.cursor_row() >= 0 && s.cursor_row() < s.rows(), "cursor row in bounds", seed);
     check(s.cursor_col() >= 0 && s.cursor_col() < s.cols(), "cursor col in bounds", seed);
-    check(s.scroll_top() >= 0 && s.scroll_top() <= s.scroll_bottom() &&
-              s.scroll_bottom() < s.rows(),
-          "scroll region ordered and inside the grid", seed);
     std::string why;
+    if (!screen_region_consistent(s, &why))
+        check(false, why.c_str(), seed);
     if (!screen_cells_consistent(s, &why))
         check(false, why.c_str(), seed);
 }

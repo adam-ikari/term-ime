@@ -213,6 +213,10 @@ void run_case(uint64_t seed, int rows, int cols, int bytes, int max_rows, int ma
         // directions) ride along, which a crash-only check would miss: a
         // violation means one put/erase/resize path left half a character.
         std::string why;
+        // The parser is what sets the region (CSI r, origin mode); a region
+        // outside the grid would corrupt every later scroll and wrap.
+        if (!screen_region_consistent(screen, &why))
+            check(false, why.c_str(), seed, screen.rows(), screen.cols());
         if (!screen_cells_consistent(screen, &why))
             check(false, why.c_str(), seed, screen.rows(), screen.cols());
 

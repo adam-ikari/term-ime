@@ -34,3 +34,14 @@ inline bool screen_cells_consistent(const Screen& screen, std::string* why) {
     }
     return true;
 }
+
+// The scroll region is always an ordered sub-range of the grid (one row when
+// nothing was set explicitly is still valid: top <= bottom).
+inline bool screen_region_consistent(const Screen& screen, std::string* why) {
+    if (!(screen.scroll_top() >= 0 && screen.scroll_top() <= screen.scroll_bottom() &&
+          screen.scroll_bottom() < screen.rows())) {
+        *why = "scroll region not ordered inside the grid";
+        return false;
+    }
+    return true;
+}
