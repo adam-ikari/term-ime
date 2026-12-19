@@ -330,7 +330,7 @@ function Hero() {
               </div>
               <div className={styles.stat}>
                 <span className={styles.statValue}>141989</span>
-                <span className={styles.statLabel}>词组词库</span>
+                <span className={styles.statLabel}>词库条目</span>
               </div>
               <div className={styles.stat}>
                 <span className={styles.statValue}>MIT</span>
