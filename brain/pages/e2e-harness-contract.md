@@ -5,7 +5,7 @@ category: concept
 status: active
 tags: [testing, pty, harness]
 created: "2026-09-15T03:17:45"
-updated: "2026-12-20T03:10:18"
+updated: "2026-12-20T03:39:52"
 ---
 
 <!-- compiled_truth -->
@@ -509,5 +509,11 @@ EIO（不是空 EOF），即 term-ime 死在打开设置面板的过程中。旧
 - time: 2026-12-20T03:10:18
   kind: evidence
   summary: "settings panel e2e 压力复现尝试：串行 10 次 + 8 路并发 24 次全部通过，本机在任何负载下都不复现该 flake；失败时的日志尾部、config 与 rime 用户目录已改为自动打进 job 输出（fd3f9b3），下次 runner 上复发会自带证据。"
+  source: "2026-12-20 巡检"
+  affects: [e2e-harness-contract]
+
+- time: 2026-12-20T03:39:52
+  kind: evidence
+  summary: "ASan+UBSan 下 14 套 python e2e 全过（TERM_IME_E2E_TIMEOUT_SCALE=3、detect_leaks=0、abort_on_error=1）：0 failed，无 sanitizer 报告。此前记录的「部分套件在 ASan 下会超时」在超时倍率下不复现，ASan e2e 可作为整套巡检而不是只看单个交互。"
   source: "2026-12-20 巡检"
   affects: [e2e-harness-contract]
