@@ -21,7 +21,8 @@ Cases:
   5. runtime switch: changing the bar position from the panel moves the bar
      to the last row when the panel closes (checklist item 8).
 
-Needs tmux; run in CI by the outer-terminal step (ci.yml).
+Needs tmux; run in CI by the outer-terminal step (ci.yml). TERM_IME_OUTER_TIMEOUT_SCALE
+scales every wait, for runs against the sanitizer binary.
 """
 import json
 import os
@@ -34,6 +35,10 @@ import time
 BIN = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "build", "term-ime")
 SOCK = "term-ime-outer-%d" % os.getpid()
 ROWS, COLS = 24, 80
+# Every wait below is scaled by this. The sanitizer binary is an order of
+# magnitude slower, and its first deploy alone outlasts the default waits
+# (the vim/less cases then time out mid-startup, which reads as a layout bug).
+SCALE = float(os.environ.get("TERM_IME_OUTER_TIMEOUT_SCALE", "1"))
 
 RESULTS = []
 
@@ -62,7 +67,7 @@ def send(*keys, literal=False):
 
 
 def wait_text(needle, seconds=60, rows=ROWS):
-    end = time.time() + seconds
+    end = time.time() + seconds * SCALE
     while time.time() < end:
         lines = capture(rows)
         if any(needle in line for line in lines):
@@ -91,7 +96,7 @@ def bar_in(line):
 
 def wait_capture(predicate, seconds=10, rows=ROWS):
     """Poll the rendered pane until predicate(lines) holds (or time runs out)."""
-    end = time.time() + seconds
+    end = time.time() + seconds * SCALE
     lines = capture(rows)
     while time.time() < end:
         lines = capture(rows)
@@ -103,7 +108,7 @@ def wait_capture(predicate, seconds=10, rows=ROWS):
 
 def wait_cursor(expected, seconds=5):
     """Poll tmux's cursor position ("x,y", 0-based) until it reaches expected."""
-    end = time.time() + seconds
+    end = time.time() + seconds * SCALE
     pos = ""
     while time.time() < end:
         pos = tmux("display-message", "-p", "-t", "t", "#{cursor_x},#{cursor_y}").stdout.strip()
@@ -111,6 +116,25 @@ def wait_cursor(expected, seconds=5):
             return pos
         time.sleep(0.1)
     return pos
+
+
+def wait_input_ready(rows=ROWS, seconds=60):
+    """Wait until keys are actually accepted, not just until the bar paints.
+
+    The bar is drawn before the first rime deploy finishes, and keys sent in
+    that readiness window can be dropped (the sanitizer binary stretches the
+    window past every default wait, which made the vim cases fail mid-startup).
+    An Enter is retried until a SECOND prompt line exists: a dropped Enter
+    leaves one prompt, an accepted one adds another.
+    """
+    end = time.time() + seconds * SCALE
+    while time.time() < end:
+        send("Enter")
+        time.sleep(0.2)
+        lines = capture(rows)
+        if sum(1 for line in lines if line.strip().endswith("$")) >= 2:
+            return True
+    return False
 
 
 def start(home, config=None, rows=ROWS):
@@ -124,7 +148,9 @@ def start(home, config=None, rows=ROWS):
     tmux("new-session", "-d", "-s", "t", "-x", str(COLS), "-y", str(rows), cmd)
     tmux("set", "-g", "status", "off")
     tmux("resize-window", "-t", "t", "-x", str(COLS), "-y", str(rows))
-    return wait_text("[EN]", rows=rows)
+    lines = wait_text("[EN]", rows=rows)
+    wait_input_ready(rows)
+    return lines
 
 
 def main():
@@ -280,9 +306,9 @@ def main():
         send("echo BEFORE_MARK", "Enter")
         wait_text("BEFORE_MARK")
         send("vim -u NONE", "Enter")
-        lines = wait_capture(lambda ls: any("~" in l for l in ls[1:]))
+        lines = wait_capture(lambda ls: any("~" in l for l in ls[1:]) and bar_in(ls[ROWS - 1]))
         check("vim: bar stays while a fullscreen child runs",
-              "EN" in lines[ROWS - 1] or "切换" in lines[ROWS - 1], repr(lines[ROWS - 1].strip()[:40]))
+              bar_in(lines[ROWS - 1]), repr(lines[ROWS - 1].strip()[:40]))
         send("Escape", ":q!", "Enter")
         lines = wait_text("BEFORE_MARK", seconds=15)
         check("vim: primary view restored after :q!", any("BEFORE_MARK" in line for line in lines))
@@ -370,7 +396,7 @@ def main():
         send("echo BEFORE_MARK", "Enter")
         wait_text("BEFORE_MARK")
         send("vim -u NONE", "Enter")
-        lines = wait_capture(lambda ls: any("~" in l for l in ls[1:]))
+        lines = wait_capture(lambda ls: any("~" in l for l in ls[1:]) and bar_in(ls[0]))
         check("vim top: bar keeps row 1 while vim runs",
               bar_in(lines[0]), repr(lines[0].strip()[:40]))
         send("Escape", ":q!", "Enter")
