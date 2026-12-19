@@ -5,7 +5,7 @@ category: concept
 status: active
 tags: [release, ci]
 created: "2026-09-29T00:41:51"
-updated: "2026-12-20T03:05:20"
+updated: "2026-12-20T05:25:11"
 ---
 
 <!-- compiled_truth -->
@@ -149,4 +149,10 @@ updated: "2026-12-20T03:05:20"
   kind: decision
   summary: "正文的发布产物扩展名对齐现状：v1.2.1 起 tarball 是 .tar.xz，正文仍写 .tar.gz"
   source: "2026-12-20 巡检：release.yml 实际产出 .tar.xz"
+  affects: [release-publish-flow]
+
+- time: 2026-12-20T05:25:11
+  kind: evidence
+  summary: "v1.3.0 的静态 release 演练：干净树（git archive v1.3.0 + submodule pin）+ release.yml 同款参数（Release、BUILD_SHARED_LIBS=OFF、-static -static-libgcc -static-libstdc++）构建成功，file/ldd 均为完全静态（not a dynamic executable），ctest 226/226（79.8s）。本机是 Ubuntu 22.04 + GCC 11.4，与 CI runner 同基座，所以这个演练对 tag 出包有代表性。构建目录已删。"
+  source: "2026-12-20 巡检"
   affects: [release-publish-flow]
