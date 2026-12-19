@@ -5,7 +5,7 @@ category: concept
 status: active
 tags: [testing, pty, harness]
 created: "2026-09-15T03:17:45"
-updated: "2026-12-19T16:36:12"
+updated: "2026-12-20T03:10:18"
 ---
 
 <!-- compiled_truth -->
@@ -504,4 +504,10 @@ EIO（不是空 EOF），即 term-ime 死在打开设置面板的过程中。旧
   kind: evidence
   summary: "2026-12-19：测试语料审计。模式扫描（EXPECT_EQ(x,x)、EXPECT_TRUE(true)、assert True、空循环）未发现同义反复断言；快速套件（排除 ImeEngineContract）在 --gtest_shuffle --gtest_repeat=3 下每轮 205 项全过，未暴露测试间顺序依赖。"
   source: "本次巡检：gtest shuffle + 模式扫描"
+  affects: [e2e-harness-contract]
+
+- time: 2026-12-20T03:10:18
+  kind: evidence
+  summary: "settings panel e2e 压力复现尝试：串行 10 次 + 8 路并发 24 次全部通过，本机在任何负载下都不复现该 flake；失败时的日志尾部、config 与 rime 用户目录已改为自动打进 job 输出（fd3f9b3），下次 runner 上复发会自带证据。"
+  source: "2026-12-20 巡检"
   affects: [e2e-harness-contract]
