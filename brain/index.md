@@ -1,6 +1,6 @@
 # Brain Index
 
-_Auto-generated. Last updated 2026-12-19T19:10:18.335Z._
+_Auto-generated. Last updated 2026-12-19T19:15:08.803Z._
 
 - [aarch64-cross-build-qemu](pages/aarch64-cross-build-qemu.md) — category: reference | tags: [aarch64, cross-compile, qemu, testing] | ## 结论
 - [branch-release-governance](pages/branch-release-governance.md) — category: decision | tags: [release, ci, branching] | 分支与发布的治理（2026-10-13 起生效）。
@@ -34,7 +34,8 @@ _Auto-generated. Last updated 2026-12-19T19:10:18.335Z._
 - [pinyin-preedit-delimiters](pages/pinyin-preedit-delimiters.md) — category: decision | tags: [ime, rime, preedit, ui] | ## 结论
 - [project-status-2026-12-16](pages/project-status-2026-12-16.md) — category: project | status: archived | tags: [status, summary, backlog] | ## 结论
 - [project-status-2026-12-18](pages/project-status-2026-12-18.md) — category: project | status: archived | tags: [status, summary, backlog] | ## 结论
-- [project-status-2026-12-19](pages/project-status-2026-12-19.md) — category: project | tags: [status, summary, backlog] | ## 结论
+- [project-status-2026-12-19](pages/project-status-2026-12-19.md) — category: project | status: archived | tags: [status, summary, backlog] | ## 结论
+- [project-status-2026-12-20](pages/project-status-2026-12-20.md) — category: project | tags: [status, summary, backlog] | ## 结论
 - [pty-outbound-write-queue](pages/pty-outbound-write-queue.md) — category: decision | tags: [pty, libuv, write, ime] | > 页面标题里的"永不丢弃"已被推翻（见时间线 reversal），当前结论以下面为准。
 - [release-binary-strip](pages/release-binary-strip.md) — category: decision | tags: [build, size, release] | 发布二进制**默认 strip**，实测 **5.4M → 4.2M（-22%）**。
 - [release-publish-flow](pages/release-publish-flow.md) — category: concept | tags: [release, ci] | 发布 = 打 tag 触发 CI 出包，GitHub Release 就是全部发布产物。
