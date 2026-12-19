@@ -302,6 +302,39 @@ int main() {
         std::cout << "  500 random layouts clean\n";
     g_failures += fuzz_failures;
 
+    // Test 10: degenerate geometry. The fuzz above only generates legal inputs;
+    // these clamps are the ones a caller with an unset config or a 0-width tty
+    // hits. Each assertion compares against the clamped equivalent, so it
+    // fails if the clamp disappears.
+    std::cout << "Test 10: Geometry Clamps\n";
+    expect_eq("width 0 behaves as 80",
+              std::to_string(ui::FitCandidateBar(0, "拼", "ni", candidates, 9).count),
+              std::to_string(ui::FitCandidateBar(80, "拼", "ni", candidates, 9).count));
+    expect_eq("max_items 0 behaves as 1",
+              std::to_string(ui::FitCandidateBar(80, "拼", "ni", candidates, 0).count),
+              std::to_string(ui::FitCandidateBar(80, "拼", "ni", candidates, 1).count));
+    std::vector<Candidate> many;
+    for (int i = 0; i < 12; ++i) {
+        Candidate c;
+        c.text = U"a";
+        c.code = "x";
+        many.push_back(c);
+    }
+    expect_eq("max_items 99 still caps at 9 (single-digit selector)",
+              std::to_string(ui::FitCandidateBar(200, "拼", "ni", many, 99).count), "9");
+    auto render_main = [&](int term_w) {
+        auto bar = MainBar({.mode = "拼",
+                            .lang_name = "",
+                            .candidates = candidates,
+                            .selected = 0,
+                            .buffer = "ni hao",
+                            .term_width = term_w});
+        auto screen = ftxui::Screen::Create(ftxui::Dimension::Fixed(80), ftxui::Dimension::Fixed(1));
+        ftxui::Render(screen, bar);
+        return strip_sgr(screen.ToString());
+    };
+    expect_eq("MainBar width 0 renders like 80", render_main(0), render_main(80));
+
     if (g_failures)
         std::cout << g_failures << " check(s) FAILED\n";
     else
