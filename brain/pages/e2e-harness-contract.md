@@ -5,7 +5,7 @@ category: concept
 status: active
 tags: [testing, pty, harness]
 created: "2026-09-15T03:17:45"
-updated: "2026-12-18T23:46:37"
+updated: "2026-12-19T16:36:12"
 ---
 
 <!-- compiled_truth -->
@@ -498,4 +498,10 @@ EIO（不是空 EOF），即 term-ime 死在打开设置面板的过程中。旧
   kind: evidence
   summary: "2026-12-18：tmux 外层验证扩到 14 项：设置面板在真实外层的开/关（Esc 后提示符回来）与 resize（外层改 40x20 后栏跟到新末行、shell 区在其上）。14/14 PASS。"
   source: "本次巡检：test_outer_terminal_tmux.py"
+  affects: [e2e-harness-contract]
+
+- time: 2026-12-19T16:36:12
+  kind: evidence
+  summary: "2026-12-19：测试语料审计。模式扫描（EXPECT_EQ(x,x)、EXPECT_TRUE(true)、assert True、空循环）未发现同义反复断言；快速套件（排除 ImeEngineContract）在 --gtest_shuffle --gtest_repeat=3 下每轮 205 项全过，未暴露测试间顺序依赖。"
+  source: "本次巡检：gtest shuffle + 模式扫描"
   affects: [e2e-harness-contract]
