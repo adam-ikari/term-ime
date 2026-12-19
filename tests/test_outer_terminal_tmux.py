@@ -204,7 +204,27 @@ def main():
         tmux("kill-server")
         shutil.rmtree(home, ignore_errors=True)
 
-        # ---- 8. 20-row terminal: the panel is exactly full height ----
+        # ---- 8. a real fullscreen child (vim) ----
+        # vim takes the alternate screen from terminfo. The filter owns the outer
+        # one, so the bar must stay visible while it runs, and on :q! the shadow
+        # restores the primary view -- BEFORE_MARK is only back if the alt round
+        # trip really happened, since vim drew over those rows.
+        home = tempfile.mkdtemp(prefix="tmux-outer-")
+        start(home)
+        send("echo BEFORE_MARK", "Enter")
+        wait_text("BEFORE_MARK")
+        send("vim -u NONE", "Enter")
+        time.sleep(2.0)
+        lines = capture()
+        check("vim: bar stays while a fullscreen child runs",
+              "EN" in lines[ROWS - 1] or "切换" in lines[ROWS - 1], repr(lines[ROWS - 1].strip()[:40]))
+        send("Escape", ":q!", "Enter")
+        lines = wait_text("BEFORE_MARK", seconds=15)
+        check("vim: primary view restored after :q!", any("BEFORE_MARK" in line for line in lines))
+        tmux("kill-server")
+        shutil.rmtree(home, ignore_errors=True)
+
+        # ---- 9. 20-row terminal: the panel is exactly full height ----
         # The frame is as tall as the terminal, so a shell scroll region left
         # in place made the last line feed scroll its top border away. The
         # top border is the observable.
