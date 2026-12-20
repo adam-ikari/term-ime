@@ -269,10 +269,11 @@ def main():
         home = tempfile.mkdtemp(prefix="tmux-outer-")
         lines = start(home)
         tmux("resize-window", "-t", "t", "-x", "40", "-y", "20")
-        time.sleep(1.5)
-        lines = capture(rows=20)
+        # Poll the repaint instead of sleeping: a fixed wait races it on a
+        # loaded runner (the discipline 64515e8 established for this suite).
+        lines = wait_capture(lambda ls: bar_in(ls[19]), seconds=10, rows=20)
         bar = lines[19]
-        check("resize: bar moved to the new last row", "EN" in bar or "切换" in bar, repr(bar.strip()[:60]))
+        check("resize: bar moved to the new last row", bar_in(bar), repr(bar.strip()[:60]))
         check("resize: shell area is above the bar", any(l.strip().endswith("$") for l in lines[:19]))
         tmux("kill-server")
         shutil.rmtree(home, ignore_errors=True)
@@ -328,7 +329,9 @@ def main():
         with open(marker, "w") as fh:
             fh.write("VIMFILE_MARK\n")
         send("vim -u NONE " + marker, "Enter")
-        time.sleep(2.5)
+        # vim must have drawn before the panel is opened over it, otherwise the
+        # panel covers the shell prompt and the restore checks assert nothing.
+        wait_capture(lambda ls: any("VIMFILE_MARK" in l for l in ls), seconds=15)
         send("C-a", "s")
         lines = wait_text("界面语言", seconds=10)
         check("overlay: panel opens over a fullscreen child", any("界面语言" in l for l in lines))
