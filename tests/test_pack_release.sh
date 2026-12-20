@@ -30,9 +30,12 @@ if [ "$h1" != "$h2" ]; then
     echo "FAIL: pack is not reproducible: $h1 != $h2"
     exit 1
 fi
-# The sidecar must name the archive it sits next to (install.sh checks it).
-grep -q "term-ime-linux-x86_64.tar.xz$" "$sidecar" || {
-    echo "FAIL: sidecar does not name the archive"
+# The sidecar must name the archive by its bare basename: install.sh runs
+# `sha256sum -c` from inside the extraction dir, so any directory prefix makes
+# the published installer fail (the "out/" prefix did exactly that).
+expected="$(cut -d' ' -f1 "$sidecar")  term-ime-linux-x86_64.tar.xz"
+[ "$(cat "$sidecar")" = "$expected" ] || {
+    echo "FAIL: sidecar is not '<hash>  <basename>': $(cat "$sidecar")"
     exit 1
 }
 

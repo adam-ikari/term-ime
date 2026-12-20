@@ -21,5 +21,8 @@ name="term-ime-linux-${arch}.tar.xz"
 mkdir -p "$out"
 tar --sort=name --mtime="@${epoch}" --owner=0 --group=0 --numeric-owner \
     -cJf "${out}/${name}" -C "$dist" term-ime
-sha256sum "${out}/${name}" > "${out}/${name}.sha256"
+# The sidecar must name the archive by its BASENAME: install.sh verifies it
+# from inside the extraction dir (sha256sum -c), so an "out/" prefix made the
+# published installer fail with "No such file or directory".
+(cd "$out" && sha256sum "$name" > "${name}.sha256")
 echo "packed ${out}/${name}"
