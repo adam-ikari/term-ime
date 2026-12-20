@@ -5,7 +5,7 @@ category: decision
 status: active
 tags: [licensing, release, packaging]
 created: "2026-10-09T16:01:54"
-updated: "2026-12-20T16:37:14"
+updated: "2026-12-20T16:48:43"
 ---
 
 <!-- compiled_truth -->
@@ -80,5 +80,11 @@ updated: "2026-12-20T16:37:14"
 - time: 2026-12-20T16:37:14
   kind: note
   summary: "待核（未改声明）：dict/opencc 的 t2s_full.json 与 variants*.txt 在 dict/LICENSE 里标 MIT 原创。variants.txt 只有 7 条，其中 4 条键与 OpenCC TSCharacters.txt 重合；t2s_full.json 名字与结构像 OpenCC 配置的组装。证据不足以判定为上游派生，需要在 librime-stl 侧对照上游数据再定。同日已修：luna_pinyin_simp_fuzzy.schema.yaml 从「MIT 原创」改为 LGPL-3.0 派生（b055cd1）。"
+  source: "2026-12-20 许可审计"
+  affects: [distribution-licensing]
+
+- time: 2026-12-20T16:48:43
+  kind: evidence
+  summary: "上一轮待核项已核对：dict/opencc/t2s_full.json 与 OpenCC 的 t2s.json 结构和内容都不同（前者是自组装的转换链：mmseg + TSPhrases/TSCharacters + variants*.txt 文本表），不是上游配置的副本；variants.txt 仅 7 条、4 条键与 TSCharacters 重合，不足以判为派生。MIT 原创声明维持不变。"
   source: "2026-12-20 许可审计"
   affects: [distribution-licensing]
