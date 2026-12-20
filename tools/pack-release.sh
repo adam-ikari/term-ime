@@ -12,10 +12,41 @@
 # Writes <out-dir>/term-ime-linux-<arch>.tar.xz and its .sha256 sidecar.
 set -euo pipefail
 
-arch=${1:?usage: pack-release.sh <arch> <dist-dir> <out-dir> [epoch]}
-dist=${2:?dist dir}
-out=${3:?output dir}
+usage() {
+    cat <<'EOF'
+usage: pack-release.sh <arch> <dist-dir> <out-dir> [epoch]
+
+Packs <dist-dir>/term-ime into <out-dir>/term-ime-linux-<arch>.tar.xz and
+writes a .sha256 sidecar next to it. The archive is reproducible: entries
+sorted, mtime pinned to [epoch] (default: the repository's last commit
+time), owner/group 0.
+
+  -h, --help    show this help
+EOF
+}
+
+case "${1:-}" in
+    -h|--help) usage; exit 0 ;;
+esac
+
+if [[ $# -lt 3 ]]; then
+    usage >&2
+    exit 1
+fi
+
+arch=$1
+dist=$2
+out=$3
 epoch=${4:-$(git -C "$(dirname "$0")/.." log -1 --format=%ct)}
+
+if [[ ! -d "${dist}/term-ime" ]]; then
+    echo "error: ${dist}/term-ime does not exist (expected the unpacked release tree)" >&2
+    exit 1
+fi
+if [[ ! "$epoch" =~ ^[0-9]+$ ]]; then
+    echo "error: epoch must be a unix timestamp, got '${epoch}'" >&2
+    exit 1
+fi
 
 name="term-ime-linux-${arch}.tar.xz"
 mkdir -p "$out"

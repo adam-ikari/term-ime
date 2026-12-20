@@ -13,6 +13,26 @@ printf 'binary\n' > "$work/dist/term-ime/bin/ti"
 chmod +x "$work/dist/term-ime/bin/ti"
 printf 'schema\n' > "$work/dist/term-ime/share/term-ime/rime-data/a.yaml"
 
+# The interface itself: --help succeeds, missing args and a dist without
+# term-ime/ fail instead of producing a half-empty archive.
+"$root/tools/pack-release.sh" --help | grep -q "usage:" || {
+    echo "FAIL: --help does not print usage"
+    exit 1
+}
+if "$root/tools/pack-release.sh" >/dev/null 2>&1; then
+    echo "FAIL: no arguments must exit non-zero"
+    exit 1
+fi
+mkdir -p "$work/empty-dist"
+if "$root/tools/pack-release.sh" x86_64 "$work/empty-dist" "$work/out3" 1700000000 >/dev/null 2>&1; then
+    echo "FAIL: a dist without term-ime/ must exit non-zero"
+    exit 1
+fi
+if "$root/tools/pack-release.sh" x86_64 "$work/dist" "$work/out3" not-a-timestamp >/dev/null 2>&1; then
+    echo "FAIL: a non-numeric epoch must exit non-zero"
+    exit 1
+fi
+
 epoch=1700000000
 "$root/tools/pack-release.sh" x86_64 "$work/dist" "$work/out1" "$epoch" >/dev/null
 # A rebuild copies the tree again: every mtime changes, the content does not.
