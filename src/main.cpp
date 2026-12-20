@@ -31,7 +31,15 @@ static spdlog::level::level_enum config_log_level(const std::string& name) {
 // everything else waits at most a second for the registry's periodic flusher,
 // because per-line flushing on the render path was not the point of this.
 static std::shared_ptr<spdlog::logger> open_file_logger(const std::string& path) {
-    auto logger = spdlog::basic_logger_mt("term-ime", path, true);
+    // Append, not truncate: several term-ime instances share one log path (a
+    // tmux session with many panes), and truncating on start wiped a sibling's
+    // lines while its fd kept writing at the old offset. Growth stays bounded
+    // by dropping the file once it gets large.
+    std::error_code ec;
+    if (std::filesystem::file_size(path, ec) > 8 * 1024 * 1024) {
+        std::filesystem::remove(path, ec);
+    }
+    auto logger = spdlog::basic_logger_mt("term-ime", path, false);
     logger->flush_on(spdlog::level::warn);
     return logger;
 }
