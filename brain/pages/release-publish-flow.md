@@ -5,7 +5,7 @@ category: concept
 status: active
 tags: [release, ci]
 created: "2026-09-29T00:41:51"
-updated: "2026-12-21T02:32:00"
+updated: "2026-12-21T03:30:57"
 ---
 
 <!-- compiled_truth -->
@@ -178,5 +178,11 @@ updated: "2026-12-21T02:32:00"
 - time: 2026-12-21T02:32:00
   kind: note
   summary: "12-21：重新 dispatch 的 Release run（50658048760）先 queued 约 10 分钟，最终仍以 startup_failure 结束（jobs=0）——账号 Actions 未恢复。可选兜底：本地构建双 arch 静态包后 gh release create 手动发布（v1.2.1 时 brain 记过类似兜底流程）；但 aarch64 包会是 clang 交叉构建产物，不是 ARM runner 原生构建，且 release notes 要手写，需 quadra 决定是否接受。"
+  source: "2026-12-21 发布"
+  affects: [release-publish-flow]
+
+- time: 2026-12-21T03:30:57
+  kind: evidence
+  summary: "12-21 v1.3.1 手动发布完成（quadra 批准兜底）：x86_64 原生构建 + aarch64 clang 交叉构建，assets 已上传。x86_64 sha256 21e88818…（4,780,128B）、aarch64 sha256 85dfefc1…（4,551,140B），GitHub 资产 digest 与本地 sidecar 一致。发布后发现 sidecar 带 out/ 前缀导致 install.sh 校验失败，已修（a1f2a97）并重传 sidecar，用站点安装器实装成功。Actions 恢复后补原生构建的重发布。"
   source: "2026-12-21 发布"
   affects: [release-publish-flow]
