@@ -52,6 +52,7 @@ if [ "${#suites[@]}" -eq 0 ]; then
     test_punctuation
     test_paste_delivery
     test_learning_e2e
+    test_shells_e2e
   )
 fi
 
