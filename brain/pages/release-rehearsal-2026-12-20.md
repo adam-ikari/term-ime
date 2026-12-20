@@ -5,7 +5,7 @@ category: reference
 status: active
 tags: [release, rehearsal, hash]
 created: "2026-12-20T20:51:35"
-updated: "2026-12-20T22:26:56"
+updated: "2026-12-21T00:12:14"
 ---
 
 <!-- compiled_truth -->
@@ -32,7 +32,9 @@ v1.3.1（`425e044`）在本机（Ubuntu 22.04、GCC 11.4.0，与 CI runner 同�
 ## 注意
 
 - 同一份源码在不同构建目录下的二进制 hash 不同（本次 `55e5524c`，工作树增量构建是 `54ddb388`），所以本地 hash 不能当发布坐标。
-- tar 的 mtime 来自 `git archive`（提交时间），xz 版本也会影响压缩字节，因此 tarball hash 只在本机同一工具链下可复现。
+- 二进制 hash 在同一构建路径下可复现：2026-12-21 从 tag 重建，得到同一个 `55e5524c…`。
+- tarball hash **不可复现**：tar 记录的是拷贝/构建后的 mtime，同一环境重建得到 `ba184622…` 而不是记录的 `489aadf7…`。正式产物以 CI 的 sidecar 为准。
+- 用演练 tarball 做 install→uninstall 往返：checksum 校验通过，装出的 `ti` 仍是 `55e5524c…`，`ti --help` 正常；卸载后 bin/share 清空、rc 行删除、用户数据保留。
 
 
 
@@ -69,4 +71,10 @@ v1.3.1（`425e044`）在本机（Ubuntu 22.04、GCC 11.4.0，与 CI runner 同�
   kind: evidence
   summary: "install.sh 新增 --uninstall（76cef17）并本地验证：伪 release 装到临时前缀后卸载，bin（ti 与 term-ime 别名）与 share/term-ime 清空、.bashrc 里对应的 PATH 块删除、~/.config/term-ime 与 ~/.local/share/term-ime 保留、二次卸载 rc=0、卸载后重装正常。演练产物 hash 见正文（二进制 55e5524c…、tarball 489aadf7…）。"
   source: "2026-12-20 本地复核"
+  affects: [release-rehearsal-2026-12-20]
+
+- time: 2026-12-21T00:12:14
+  kind: decision
+  summary: "12-21 复核：二进制 hash 可复现（55e5524c），tarball hash 不可复现（mtime）；install→uninstall 往返干净"
+  source: "2026-12-21 复核"
   affects: [release-rehearsal-2026-12-20]
