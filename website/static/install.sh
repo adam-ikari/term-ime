@@ -159,13 +159,18 @@ if [[ -z "$BIN" ]]; then
     exit 1
 fi
 
-# Install binary.
-mkdir -p "${PREFIX}/bin"
-
-# Detect if we need sudo for the target prefix.
-if [[ ! -w "${PREFIX}/bin" ]]; then
+# Install binary. Decide about sudo BEFORE creating anything: `mkdir -p` on a
+# root-owned parent fails under `set -e` with a bare permission error, so the
+# writability check below never got a chance to run. The documented system
+# install (--prefix /usr/local) only worked because /usr/local/bin existed.
+probe="${PREFIX}/bin"
+while [[ ! -e "$probe" ]]; do
+    probe="$(dirname "$probe")"
+done
+if [[ ! -w "$probe" ]]; then
     SUDO="sudo"
 fi
+${SUDO} mkdir -p "${PREFIX}/bin"
 
 ${SUDO} install -m 0755 "$BIN" "${PREFIX}/bin/ti"
 # `term-ime` kept as a compatibility alias for scripts/docs that predate the short command.
@@ -176,7 +181,7 @@ EXTRACT_ROOT="$(dirname "$(dirname "$BIN")")"
 SHARED_SRC="${EXTRACT_ROOT}/share/term-ime/rime-data"
 if [[ -d "$SHARED_SRC" ]]; then
     DATA_DEST="${PREFIX}/share/term-ime/rime-data"
-    mkdir -p "$DATA_DEST"
+    ${SUDO} mkdir -p "$DATA_DEST"
     ${SUDO} cp -r "$SHARED_SRC"/* "$DATA_DEST/"
     echo ">> Installed rime-data to ${DATA_DEST}"
 fi
@@ -186,7 +191,7 @@ fi
 TRANS_SRC="${EXTRACT_ROOT}/share/term-ime/translations"
 if [[ -d "$TRANS_SRC" ]]; then
     TRANS_DEST="${PREFIX}/share/term-ime/translations"
-    mkdir -p "$TRANS_DEST"
+    ${SUDO} mkdir -p "$TRANS_DEST"
     ${SUDO} cp -r "$TRANS_SRC"/* "$TRANS_DEST/"
     echo ">> Installed translations to ${TRANS_DEST}"
 fi
@@ -197,7 +202,7 @@ fi
 LIC_SRC="${EXTRACT_ROOT}/LICENSES"
 LIC_DEST="${PREFIX}/share/term-ime"
 if [[ -d "$LIC_SRC" ]]; then
-    mkdir -p "$LIC_DEST/LICENSES"
+    ${SUDO} mkdir -p "$LIC_DEST/LICENSES"
     ${SUDO} cp -r "$LIC_SRC"/* "$LIC_DEST/LICENSES/"
     # Project's own MIT license sits next to the binary, mirroring the tarball.
     if [[ -f "${EXTRACT_ROOT}/LICENSE" ]]; then
