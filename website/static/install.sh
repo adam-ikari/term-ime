@@ -44,10 +44,14 @@ EOF
 while [[ $# -gt 0 ]]; do
     case "$1" in
         --version)
-            [[ $# -ge 2 ]] || { echo "error: --version needs a value" >&2; exit 1; }
+            # Non-empty, not merely present: --version "" fell through to
+            # "resolve the latest release", which is the opposite of pinned.
+            [[ -n "${2:-}" ]] || { echo "error: --version needs a value" >&2; exit 1; }
             VERSION="$2"; shift 2 ;;
         --prefix)
-            [[ $# -ge 2 ]] || { echo "error: --prefix needs a value" >&2; exit 1; }
+            # Non-empty: --prefix "" used to reach the HOME check below and
+            # report "HOME is not set" even when HOME was set.
+            [[ -n "${2:-}" ]] || { echo "error: --prefix needs a value" >&2; exit 1; }
             PREFIX="$2";  shift 2 ;;
         -h|--help) print_usage; exit 0 ;;
         *) echo "Unknown option: $1" >&2; print_usage; exit 1 ;;

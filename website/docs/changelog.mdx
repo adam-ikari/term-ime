@@ -10,7 +10,7 @@ sidebar_position: 9
 
 **短终端下的设置面板与命令行入口。** 设置面板此前按 20 行终端设计：窗口不足 19 行时面板被裁到底部，焦点行可能完全看不见；现在内容放进跟随焦点的可滚动视口，边框保持完整，1–2 行的极端终端不再画边框（否则整屏只剩边框）。`ti --help` 此前被当成配置路径、静默启动界面；现在打印中英双语用法并退出，日志与终端都不初始化。日志目录也遵循 `XDG_CACHE_HOME`（此前只认 `~/.cache`），与配置和数据目录的 XDG 规则一致。
 
-**系统安装模式修好。** `install.sh --prefix /usr/local` 文档写着需要 sudo，但脚本在判定 sudo 之前就先 `mkdir -p` 目标目录：父目录属 root 时它以裸权限错误退出，`/usr/local` 能用只是因为 `/usr/local/bin` 恰好已存在。现在先按最近的已存在祖先判定是否需要 sudo，`bin`、`share`、translations 与 `LICENSES` 四处创建都走同一判定。重复运行安装器也不再往 shell rc 里重复追加 PATH 块（先查已有行）；`HOME` 目录不存在时给出手动提示，而不是在二进制已装好之后以重定向错误退出；`HOME` 完全未设置时也不再以 `unbound variable` 退出——`--help` 正常、给了 `--prefix` 照常安装、两者都没有才报明确错误。
+**系统安装模式修好。** `install.sh --prefix /usr/local` 文档写着需要 sudo，但脚本在判定 sudo 之前就先 `mkdir -p` 目标目录：父目录属 root 时它以裸权限错误退出，`/usr/local` 能用只是因为 `/usr/local/bin` 恰好已存在。现在先按最近的已存在祖先判定是否需要 sudo，`bin`、`share`、translations 与 `LICENSES` 四处创建都走同一判定。重复运行安装器也不再往 shell rc 里重复追加 PATH 块（先查已有行）；`HOME` 目录不存在时给出手动提示，而不是在二进制已装好之后以重定向错误退出；`HOME` 完全未设置时也不再以 `unbound variable` 退出——`--help` 正常、给了 `--prefix` 照常安装、两者都没有才报明确错误。`--prefix`/`--version` 传空值时在解析处直接报错：此前 `--version ""` 会静默装最新版，`--prefix ""` 会报一个并不存在的 HOME 问题。
 
 ## v1.3.0（未发布）
 
