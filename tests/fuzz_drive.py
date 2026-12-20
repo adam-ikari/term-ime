@@ -119,7 +119,9 @@ def wait_ready(master, timeout=60.0):
                 return out
             out += chunk
         text = re.sub(rb"\x1b\[[0-9;?]*[a-zA-Z]", b"", out)
-        if text.count(b"$") >= 2:
+        # $ for a normal user, # for root: counting only $ made a root run wait
+        # out the whole timeout on every round.
+        if text.count(b"$ ") + text.count(b"# ") >= 2:
             break
     return out
 
