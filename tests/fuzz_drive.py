@@ -68,19 +68,21 @@ import monkey_sequences as ms  # noqa: E402
 BIN = str(Path(__file__).resolve().parents[1] / "build" / "term-ime")
 
 
-def wait_ready(master, timeout=30.0):
-    """Wait until the app has painted its status bar; return the output read.
+def wait_ready(master, timeout=60.0):
+    """Wait until the app accepts input; return the output read.
 
-    A fixed sleep raced the librime deploy into a fresh HOME: measured at 5.5s
-    on an idle machine, so the old 6s sleep had almost no margin, and under
-    load the first keys were dropped in the startup readiness window. That
-    surfaced as expect cases failing intermittently while the same case
-    passed when run alone. Polling the painted bar removes the race; the
-    timeout keeps a hung/never-starting app from hanging the driver.
+    The bar is painted BEFORE the first rime deploy finishes, and keys sent in
+    that readiness window are dropped -- polling the bar alone did not remove
+    the race it was written for (the sanitizer build stretches the window past
+    every default wait, which surfaced as "no repaint" right after the first
+    key). After the bar, an Enter is retried until a SECOND prompt line
+    exists: a dropped Enter leaves one prompt, an accepted one adds another.
+    The timeout keeps a hung/never-starting app from hanging the driver.
     """
     out = b""
     end = time.time() + timeout
-    while time.time() < end:
+    saw_bar = False
+    while time.time() < end and not saw_bar:
         try:
             ready = select.select([master], [], [], 0.1)[0]
         except OSError:
@@ -95,7 +97,29 @@ def wait_ready(master, timeout=30.0):
             break
         out += chunk
         text = re.sub(rb"\x1b\[[0-9;?]*[a-zA-Z]", b"", out)
-        if b"[EN]" in text or "[\u62fc]".encode() in text:
+        saw_bar = b"[EN]" in text or "[\u62fc]".encode() in text
+    while saw_bar and time.time() < end:
+        try:
+            os.write(master, b"\r")
+        except OSError:
+            break
+        pause = time.time() + 0.3
+        while time.time() < pause:
+            try:
+                ready = select.select([master], [], [], 0.05)[0]
+            except OSError:
+                return out
+            if not ready:
+                continue
+            try:
+                chunk = os.read(master, 65536)
+            except OSError:
+                return out
+            if not chunk:
+                return out
+            out += chunk
+        text = re.sub(rb"\x1b\[[0-9;?]*[a-zA-Z]", b"", out)
+        if text.count(b"$") >= 2:
             break
     return out
 
