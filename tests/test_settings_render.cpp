@@ -3,6 +3,7 @@
 #include "util/i18n.hpp"
 #include "core/config.hpp"
 #include <ftxui/screen/screen.hpp>
+#include <algorithm>
 #include <iostream>
 #include <string>
 #include <vector>
@@ -32,6 +33,19 @@ std::string render(SettingsState& state, int rows, int cols) {
 
 bool has_line(const std::string& screen, const std::string& needle) {
     return screen.find(needle) != std::string::npos;
+}
+
+// ftxui's ToString ends every row with a newline except (apparently) the last
+// one of a single-row screen, so counting newlines alone undercounts by one.
+int line_count(const std::string& screen) {
+    int n = 0;
+    for (char c : screen) {
+        if (c == '\n')
+            ++n;
+    }
+    if (!screen.empty() && screen.back() != '\n')
+        ++n;
+    return n;
 }
 
 }  // namespace
@@ -69,6 +83,24 @@ int main() {
             if (rows >= 3) {
                 check(std::to_string(rows) + " rows: bottom border kept",
                       has_line(screen, "╰"), "focus=" + std::to_string(idx));
+            }
+        }
+    }
+
+    // Size sweep: the panel is a fullscreen overlay, so every terminal size
+    // reaches it. The invariant checked here is the blunt one -- it renders a
+    // frame of exactly the requested size without falling over -- because the
+    // exact layout at 3x2 is not a design target, but a crash there is a bug.
+    state.focus_index = 0;
+    for (int rows : {1, 2, 3, 12, 24}) {
+        for (int cols : {1, 2, 3, 4, 5, 8, 10, 12, 20, 30, 40, 60, 80, 120}) {
+            for (int idx : {0, last}) {
+                state.focus_index = idx;
+                const std::string screen = render(state, rows, cols);
+                const int drawn = line_count(screen);
+                check(std::to_string(rows) + "x" + std::to_string(cols) +
+                          " focus=" + std::to_string(idx) + ": full frame",
+                      drawn == rows, "drawn=" + std::to_string(drawn));
             }
         }
     }
