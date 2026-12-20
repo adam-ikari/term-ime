@@ -5,7 +5,7 @@ category: concept
 status: active
 tags: [release, ci]
 created: "2026-09-29T00:41:51"
-updated: "2026-12-20T05:44:06"
+updated: "2026-12-20T20:40:21"
 ---
 
 <!-- compiled_truth -->
@@ -161,4 +161,10 @@ updated: "2026-12-20T05:44:06"
   kind: evidence
   summary: "v1.3.0 静态产物的完整 e2e 演练：同一干净树 + release 参数（完全静态）下 ctest 226/226（81.2s）与 run-e2e.sh 全部套件 0 failed。此前静态演练只跑过 ctest；这次把 release.yml tests 闸门的 e2e 部分也在本地预演了。构建目录已删。"
   source: "2026-12-20 巡检"
+  affects: [release-publish-flow]
+
+- time: 2026-12-20T20:40:21
+  kind: note
+  summary: "2026-12-20：v1.3.1 tag 已 push，但 GitHub Actions 对整个仓库 startup_failure（tag push、workflow_dispatch、最小探针 workflow、master 上的 Deploy Website 全部如此）。原因从 run 网页的 annotation 才看到：「Please verify your email address to run GitHub Actions workflows. https://github.com/settings/emails」——账号邮箱未验证，不是 workflow 文件或仓库设置问题（API 只给 startup_failure，不给这条消息）。处理：账号所有者在 settings/emails 验证邮箱后，重新 dispatch Release 或重跑该 run。"
+  source: "2026-12-20 发布"
   affects: [release-publish-flow]
