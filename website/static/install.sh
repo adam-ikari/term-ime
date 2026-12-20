@@ -14,7 +14,10 @@
 set -euo pipefail
 
 REPO="adam-ikari/term-ime"
-PREFIX="${HOME}/.local"
+# The default prefix needs HOME, but --prefix does not: leave it empty when
+# HOME is unset and only complain after option parsing.
+PREFIX=""
+[[ -n "${HOME:-}" ]] && PREFIX="${HOME}/.local"
 VERSION=""
 SUDO=""
 
@@ -50,6 +53,11 @@ while [[ $# -gt 0 ]]; do
         *) echo "Unknown option: $1" >&2; print_usage; exit 1 ;;
     esac
 done
+
+if [[ -z "$PREFIX" ]]; then
+    echo "error: HOME is not set; pass --prefix <dir>" >&2
+    exit 1
+fi
 
 # Pick an HTTP client up front, before anything needs the network.
 #
@@ -218,11 +226,11 @@ case ":${PATH}:" in
     *)
         RC=""
         if [[ -n "${ZSH_VERSION:-}" ]] || [[ "$SHELL" == */zsh ]]; then
-            RC="${HOME}/.zshrc"
+            RC="${HOME:-}/.zshrc"
         elif [[ -n "${BASH_VERSION:-}" ]] || [[ "$SHELL" == */bash ]]; then
-            RC="${HOME}/.bashrc"
+            RC="${HOME:-}/.bashrc"
         fi
-        if [[ -n "$RC" && -d "$HOME" ]]; then
+        if [[ -n "$RC" && -d "${HOME:-}" ]]; then
             if grep -qF "export PATH=\"${BIN_DIR}:" "$RC" 2>/dev/null; then
                 # Re-running the installer used to append the same block again:
                 # the PATH check above sees this shell's PATH, not the rc's.
