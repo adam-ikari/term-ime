@@ -64,6 +64,23 @@ int main() {
     check("20 rows: close row drawn", has_line(tall, I18n::t("settings.close")));
     check("20 rows: bottom border drawn", has_line(tall, "╰"));
 
+    // A very long display value must not push the frame off the screen. The
+    // panel is centered, so an over-wide box loses BOTH corners.
+    {
+        AppConfig long_cfg;
+        LanguageConfig lang;
+        lang.id = "xx";
+        lang.name = std::string(80, 'L');
+        lang.schema = "luna_pinyin_simp";
+        long_cfg.languages = {lang};
+        long_cfg.active_language = "xx";
+        SettingsState long_state;
+        settings_init(long_state, long_cfg);
+        const std::string screen = render(long_state, 20, 60);
+        check("long value: top border complete", has_line(screen, "╭") && has_line(screen, "╮"));
+        check("long value: bottom border complete", has_line(screen, "╰") && has_line(screen, "╯"));
+    }
+
     // A short terminal used to clip the panel: the box is 19 rows by design,
     // so at 12 rows the focused row could fall off-screen entirely. The
     // viewport must follow the focus instead -- whichever row is focused, its
