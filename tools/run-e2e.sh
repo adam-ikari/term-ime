@@ -54,10 +54,16 @@ if [ "${#suites[@]}" -eq 0 ]; then
   )
 fi
 
+# Keep the first attempt's output: a FLAKY suite used to leave only the retry's
+# (passing) output, so the summary named the suite but never its cause. The tail
+# of the failed attempt is printed with the FLAKY line.
+logdir=$(mktemp -d)
+trap 'rm -rf "$logdir"' EXIT
+
 for suite in "${suites[@]}"
 do
   echo ">> $suite"
-  if python3 "tests/${suite}.py"; then
+  if python3 "tests/${suite}.py" 2>&1 | tee "$logdir/${suite}.first.log"; then
     continue
   fi
   if [ "$attempts" -ge 2 ]; then
@@ -74,6 +80,10 @@ echo ""
 echo "== e2e summary: ${#failed[@]} failed, ${#flaked[@]} flaked-recovered =="
 if [ "${#flaked[@]}" -gt 0 ]; then
   echo "FLAKY (passed only on retry -- diagnose, don't let it become normal): ${flaked[*]}"
+  for suite in "${flaked[@]}"; do
+    echo "--- $suite first attempt (tail) ---"
+    tail -n 20 "$logdir/${suite}.first.log" | sed 's/^/    /'
+  done
 fi
 if [ "${#failed[@]}" -gt 0 ]; then
   echo "FAILED (after retry where enabled): ${failed[*]}"
