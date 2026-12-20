@@ -18,6 +18,23 @@ curl -fsSL https://adam-ikari.github.io/term-ime/install.sh | bash
 curl -fsSL https://adam-ikari.github.io/term-ime/install.sh | bash -s -- --prefix /usr/local
 ```
 
+## 安装选项
+
+`install.sh` 支持：
+
+| 选项 | 作用 |
+|---|---|
+| `--prefix <dir>` | 安装前缀，默认 `~/.local`：命令写入 `<dir>/bin`，数据写入 `<dir>/share/term-ime` |
+| `--version <tag>` | 指定 release tag（如 `v1.3.1`），默认取 GitHub 的 latest |
+| `--uninstall` | 卸载：删掉 `ti`、`term-ime`、共享数据与它写进 shell rc 的 PATH 行；配置（`~/.config/term-ime`）与词库学习数据（`~/.local/share/term-ime`）保留 |
+| `-h`, `--help` | 显示帮助 |
+
+管道调用时参数放在 `-s --` 之后，例如卸载：
+
+```bash
+curl -fsSL https://adam-ikari.github.io/term-ime/install.sh | bash -s -- --uninstall
+```
+
 ## 从源码构建
 
 ```bash
