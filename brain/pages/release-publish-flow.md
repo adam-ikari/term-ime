@@ -5,7 +5,7 @@ category: concept
 status: active
 tags: [release, ci]
 created: "2026-09-29T00:41:51"
-updated: "2026-12-21T01:27:00"
+updated: "2026-12-21T02:32:00"
 ---
 
 <!-- compiled_truth -->
@@ -173,4 +173,10 @@ updated: "2026-12-21T01:27:00"
   kind: evidence
   summary: "二进制跨目录可复现性实验（12-21，未落地）：同一 v1.3.1 源在两个目录构建的 term-ime 不同，因为 154 条 __FILE__ 绝对路径被嵌入。给主工程与四个单独配置的 vendored deps 加 -ffile-prefix-map 后，残留只剩 3 条：RIME_BUNDLED_DATA_DIR、opencc 的 data 路径、一个带路径片段的 opencc 符号——它们来自 -D 宏值而不是源路径，prefix-map 管不到。要做到完全可复现需要把这些数据路径改成运行时相对解析，代价大，故未提交任何改动。"
   source: "2026-12-21 巡检"
+  affects: [release-publish-flow]
+
+- time: 2026-12-21T02:32:00
+  kind: note
+  summary: "12-21：重新 dispatch 的 Release run（50658048760）先 queued 约 10 分钟，最终仍以 startup_failure 结束（jobs=0）——账号 Actions 未恢复。可选兜底：本地构建双 arch 静态包后 gh release create 手动发布（v1.2.1 时 brain 记过类似兜底流程）；但 aarch64 包会是 clang 交叉构建产物，不是 ARM runner 原生构建，且 release notes 要手写，需 quadra 决定是否接受。"
+  source: "2026-12-21 发布"
   affects: [release-publish-flow]
