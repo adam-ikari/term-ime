@@ -5,7 +5,7 @@ category: concept
 status: active
 tags: [release, ci]
 created: "2026-09-29T00:41:51"
-updated: "2026-12-20T20:40:21"
+updated: "2026-12-21T01:27:00"
 ---
 
 <!-- compiled_truth -->
@@ -167,4 +167,10 @@ updated: "2026-12-20T20:40:21"
   kind: note
   summary: "2026-12-20：v1.3.1 tag 已 push，但 GitHub Actions 对整个仓库 startup_failure（tag push、workflow_dispatch、最小探针 workflow、master 上的 Deploy Website 全部如此）。原因从 run 网页的 annotation 才看到：「Please verify your email address to run GitHub Actions workflows. https://github.com/settings/emails」——账号邮箱未验证，不是 workflow 文件或仓库设置问题（API 只给 startup_failure，不给这条消息）。处理：账号所有者在 settings/emails 验证邮箱后，重新 dispatch Release 或重跑该 run。"
   source: "2026-12-20 发布"
+  affects: [release-publish-flow]
+
+- time: 2026-12-21T01:27:00
+  kind: evidence
+  summary: "二进制跨目录可复现性实验（12-21，未落地）：同一 v1.3.1 源在两个目录构建的 term-ime 不同，因为 154 条 __FILE__ 绝对路径被嵌入。给主工程与四个单独配置的 vendored deps 加 -ffile-prefix-map 后，残留只剩 3 条：RIME_BUNDLED_DATA_DIR、opencc 的 data 路径、一个带路径片段的 opencc 符号——它们来自 -D 宏值而不是源路径，prefix-map 管不到。要做到完全可复现需要把这些数据路径改成运行时相对解析，代价大，故未提交任何改动。"
+  source: "2026-12-21 巡检"
   affects: [release-publish-flow]
