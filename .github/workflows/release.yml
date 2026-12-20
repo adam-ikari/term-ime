@@ -70,7 +70,12 @@ jobs:
           cp LICENSE dist/term-ime/
           cp -r LICENSES dist/term-ime/
           cp README.md dist/term-ime/
-          tar -cJf term-ime-linux-${{ matrix.arch }}.tar.xz -C dist term-ime
+          # Reproducible archive: sorted entries and fixed mtime/owner, so the
+          # tarball hash depends only on the file contents (tar records mtimes
+          # from the copy step otherwise, and every pack differed).
+          EPOCH=$(git log -1 --format=%ct)
+          tar --sort=name --mtime="@${EPOCH}" --owner=0 --group=0 --numeric-owner \
+            -cJf term-ime-linux-${{ matrix.arch }}.tar.xz -C dist term-ime
           sha256sum term-ime-linux-${{ matrix.arch }}.tar.xz > term-ime-linux-${{ matrix.arch }}.tar.xz.sha256
 
       - uses: actions/upload-artifact@v4
