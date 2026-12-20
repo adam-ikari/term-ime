@@ -255,9 +255,10 @@ def main():
         lines = wait_text("候选栏位置: [底部]", seconds=5)
         check("switch: h flips the value to bottom", any("候选栏位置: [底部]" in l for l in lines))
         send("Escape")
-        lines = wait_settled("$", seconds=10)
+        lines = wait_capture(lambda ls: any(l.strip().endswith("$") for l in ls[: ROWS - 1])
+                             and bar_in(ls[ROWS - 1]), seconds=10)
         bar = lines[ROWS - 1]
-        check("switch: bar moved to the last row after closing", "EN" in bar or "切换" in bar,
+        check("switch: bar moved to the last row after closing", bar_in(bar),
               repr(bar.strip()[:60]))
         check("switch: shell prompt is above the new bar",
               any(l.strip().endswith("$") for l in lines[: ROWS - 1]))
@@ -479,13 +480,38 @@ def main():
         lines = wait_text("界面语言", seconds=10)
         check("overlay top: panel opens over the child", any("界面语言" in l for l in lines))
         send("Escape")
-        lines = wait_text("TOPOVERLAY_MARK", seconds=10)
+        lines = wait_capture(lambda ls: any("TOPOVERLAY_MARK" in l for l in ls) and bar_in(ls[0]),
+                             seconds=10)
         check("overlay top: child screen restored after closing",
               any("TOPOVERLAY_MARK" in l for l in lines))
         check("overlay top: bar back on row 1", bar_in(lines[0]), repr(lines[0].strip()[:40]))
         send("Escape", ":q!", "Enter")
         lines = wait_settled("$", seconds=15)
         check("overlay top: child quits cleanly", any(l.strip().endswith("$") for l in lines))
+        tmux("kill-server")
+        shutil.rmtree(home, ignore_errors=True)
+
+        # ---- 18. terminal shrinks while the settings panel is open ----
+        # render_settings passes the terminal rows to the panel, which turns
+        # into a scrollable viewport under 19 rows. The element test renders
+        # SettingsPanel directly, so this is the only check of that wiring:
+        # if the row count were not passed, the 19-row box would be clipped
+        # and the bottom border would be missing at 12 rows.
+        home = tempfile.mkdtemp(prefix="tmux-outer-")
+        start(home)
+        send("C-a", "s")
+        wait_text("界面语言", seconds=10)
+        tmux("resize-window", "-t", "t", "-x", "60", "-y", "12")
+        lines = wait_capture(lambda ls: any("╰" in l for l in ls[11:12]), seconds=10, rows=12)
+        check("panel shrink: content still drawn at 12 rows",
+              any("界面语言" in l for l in lines[:12]))
+        check("panel shrink: bottom border on the last row",
+              any("╰" in l for l in lines[11:12]), repr(lines[11][:40]))
+        tmux("resize-window", "-t", "t", "-x", str(COLS), "-y", str(ROWS))
+        lines = wait_capture(lambda ls: any("界面语言" in l for l in ls), seconds=10)
+        check("panel grow: content back at 24 rows", any("界面语言" in l for l in lines))
+        send("Escape")
+        wait_settled("$")
         tmux("kill-server")
         shutil.rmtree(home, ignore_errors=True)
     finally:
