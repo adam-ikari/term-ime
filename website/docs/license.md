@@ -55,7 +55,7 @@ term-ime 自有的方案文件（`data/rime-data/*.yaml`，随包一起分发）
 | `pinyin.yaml` | **LGPL-3.0** | [rime/rime-luna-pinyin](https://github.com/rime/rime-luna-pinyin) 逐字副本 |
 | `luna_pinyin.schema.yaml` | **LGPL-3.0** | rime-luna-pinyin 派生（改 1 行 `opencc_config`） |
 | `luna_pinyin_simp.schema.yaml` | **LGPL-3.0** | rime-luna-pinyin 派生（重写） |
-| `luna_pinyin_simp_fuzzy.schema.yaml` | MIT | 本项目原创 |
+| `luna_pinyin_simp_fuzzy.schema.yaml` | **LGPL-3.0** | `luna_pinyin_simp.schema.yaml` 派生（加模糊音 algebra，规则取自 `pinyin.yaml`；an/ang 组为本项目自写） |
 | `default.yaml` | **BSD-3-Clause** | librime `data/minimal/default.yaml` 派生 |
 
 ## 分发渠道

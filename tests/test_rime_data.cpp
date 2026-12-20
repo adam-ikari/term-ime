@@ -183,7 +183,8 @@ TEST(BundledRimeDataLicense, SchemaGrantShipsWithTheSchemas) {
     ASSERT_TRUE(in) << "LICENSE-schemas.txt missing: the schemas' grants do not ship";
     std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
     for (const char* name : {"pinyin.yaml", "luna_pinyin.schema.yaml",
-                             "luna_pinyin_simp.schema.yaml", "default.yaml"}) {
+                             "luna_pinyin_simp.schema.yaml",
+                             "luna_pinyin_simp_fuzzy.schema.yaml", "default.yaml"}) {
         EXPECT_TRUE(fs::exists(fs::path(RIME_BUNDLED_DATA_DIR) / name))
             << name << " is not bundled at all";
         EXPECT_NE(text.find(name), std::string::npos)
