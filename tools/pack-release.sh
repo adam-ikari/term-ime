@@ -22,6 +22,10 @@ sorted, mtime pinned to [epoch] (default: the repository's last commit
 time), owner/group 0.
 
   -h, --help    show this help
+
+examples:
+  tools/pack-release.sh x86_64 dist out
+  tools/pack-release.sh aarch64 dist-arm /tmp/release 1700000000
 EOF
 }
 

@@ -19,6 +19,10 @@ printf 'schema\n' > "$work/dist/term-ime/share/term-ime/rime-data/a.yaml"
     echo "FAIL: --help does not print usage"
     exit 1
 }
+"$root/tools/pack-release.sh" --help | grep -q "pack-release.sh x86_64 dist out" || {
+    echo "FAIL: --help does not show an example"
+    exit 1
+}
 if "$root/tools/pack-release.sh" >/dev/null 2>&1; then
     echo "FAIL: no arguments must exit non-zero"
     exit 1
