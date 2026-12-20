@@ -5,13 +5,13 @@ category: project
 status: active
 tags: [status, summary, backlog]
 created: "2026-12-20T03:14:44"
-updated: "2026-12-20T03:15:57"
+updated: "2026-12-20T13:35:42"
 ---
 
 <!-- compiled_truth -->
 ## 结论
 
-2026-12-20 巡检：**v1.3.0 已定版并打 annotated tag `v1.3.0`（commit `a8eca43`），未 push**，等 dev-ghost 确认。tag 之后又落了 6 个提交（外层终端测试、面板 e2e 证据、fuzz 工具修正、brain 对齐），当前 HEAD `9a8be97`。
+2026-12-20 巡检：**v1.3.0 已定版并打 annotated tag `v1.3.0`（commit `a8eca43`），未 push**，等 dev-ghost 确认。tag 之后仍在继续提交（短终端面板、`ti --help`、install.sh 三处、e2e 偶发修复、aarch64 复验等），HEAD 随巡检推进。
 
 ## 12-19 18:06 之后新增
 
@@ -26,15 +26,15 @@ updated: "2026-12-20T03:15:57"
 
 | 项 | 结果 |
 |---|---|
-| Release ctest | 226/226（多次；最近 87.3s） |
-| ASan+UBSan ctest | 226/226（496.7s） |
+| Release ctest | 229/229（多次；最近 84.2s） |
+| ASan+UBSan ctest | 229/229（711.2s） |
 | python e2e | 0 failed |
-| tmux 外层终端 | 41/41 |
+| tmux 外层终端 | 53/53（并发 4 路亦全过） |
 | 安装树自足性 | 14/14 |
 | website build | 通过 |
 | fuzzer | Release 5×20000 例、ASan 5×3000 例 clean |
 | 设置面板 e2e | 串行 10 + 8 路并发 24 全过，flake 不复现 |
-| aarch64（qemu）ctest | 226/226 是 12-19 17:27 的证据，12-20 未重跑（src 自 12-19 14:52 未变） |
+| aarch64（qemu）ctest | 229/229（12-20 从零交叉构建，-j8，109.9s） |
 
 ## 待决定
 
@@ -66,5 +66,11 @@ updated: "2026-12-20T03:15:57"
 - time: 2026-12-20T03:15:57
   kind: decision
   summary: "修正 tag 后的提交数：6 个（a8eca43..9a8be97），不是 7"
+  source: "2026-12-20 巡检"
+  affects: [project-status-2026-12-20]
+
+- time: 2026-12-20T13:35:42
+  kind: decision
+  summary: "12-20 晚复核：三份 CTest 均 229/229，外层 53/53，tag 后仍有提交"
   source: "2026-12-20 巡检"
   affects: [project-status-2026-12-20]
