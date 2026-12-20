@@ -1,6 +1,6 @@
 # Brain Index
 
-_Auto-generated. Last updated 2026-12-20T12:40:21.080Z._
+_Auto-generated. Last updated 2026-12-20T12:51:35.402Z._
 
 - [aarch64-cross-build-qemu](pages/aarch64-cross-build-qemu.md) — category: reference | tags: [aarch64, cross-compile, qemu, testing] | ## 结论
 - [branch-release-governance](pages/branch-release-governance.md) — category: decision | tags: [release, ci, branching] | 分支与发布的治理（2026-10-13 起生效）。
@@ -39,6 +39,7 @@ _Auto-generated. Last updated 2026-12-20T12:40:21.080Z._
 - [pty-outbound-write-queue](pages/pty-outbound-write-queue.md) — category: decision | tags: [pty, libuv, write, ime] | > 页面标题里的"永不丢弃"已被推翻（见时间线 reversal），当前结论以下面为准。
 - [release-binary-strip](pages/release-binary-strip.md) — category: decision | tags: [build, size, release] | 发布二进制**默认 strip**，实测 **5.4M → 4.2M（-22%）**。
 - [release-publish-flow](pages/release-publish-flow.md) — category: concept | tags: [release, ci] | 发布 = 打 tag 触发 CI 出包，GitHub Release 就是全部发布产物。
+- [release-rehearsal-2026-12-20](pages/release-rehearsal-2026-12-20.md) — category: reference | tags: [release, rehearsal, hash] | ## 结论
 - [review-fix-wide-char](pages/review-fix-wide-char.md) — category: decision | tags: [parser, renderer, review, wide-char] | 评审修复轮(4 commits):宽字符占右半格+参数化光标 CSI 上限+中文组合态透传控制字节+Pty::write 总上限。
 - [rime-data-dir-discovery](pages/rime-data-dir-discovery.md) — category: decision | tags: [rime, packaging, install, release] | **结论（v1.1.4 起）**：`RimeIme::initialize()` 的 shared_data_dir 候选顺序，第一个"带标记"的目录胜出，与列表顺序无关；一个标记都没有时回落为第一个存在的目录（`select_shared_data_dir`，`src/ime/
 - [rime-punctuator-preset](pages/rime-punctuator-preset.md) — category: decision | tags: [rime, 标点, punctuator, schema] | **结论**：schema 想用标点映射，必须在自己的 `.schema.yaml` 里写 `punctuator: { import_preset: default }`。
