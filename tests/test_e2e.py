@@ -12,6 +12,7 @@ import signal
 import re
 import tempfile
 import shutil
+import sys
 
 def clean_ansi(text):
     """Remove ANSI escape sequences."""
@@ -181,6 +182,7 @@ def test_quick():
             results.append(False)
 
         print(f"\n=== Results: {sum(results)}/{len(results)} passed ===")
+        return results
 
     finally:
         try:
@@ -195,4 +197,4 @@ def test_quick():
         shutil.rmtree(tmp_home, ignore_errors=True)
 
 if __name__ == "__main__":
-    test_quick()
+    sys.exit(0 if all(test_quick()) else 1)
