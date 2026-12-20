@@ -517,6 +517,11 @@ add_test(NAME settings COMMAND test-settings)
 add_test(NAME settings-render COMMAND test-settings-render)
 add_test(NAME input-e2e COMMAND test-input-e2e)
 
+# `ti --help` must print usage and exit 0 without a TTY. Before, it was taken
+# as a config path and started a terminal session.
+add_test(NAME cli-help COMMAND term-ime --help)
+set_tests_properties(cli-help PROPERTIES PASS_REGULAR_EXPRESSION "用法")
+
 # Deterministic parser fuzzer: random byte streams split at random feed()
 # boundaries, with resizes, checking geometry/cursor/grid invariants. The
 # sanitizer job is where it earns its keep (ASan turns a bad grid index into a

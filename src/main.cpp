@@ -37,6 +37,26 @@ static std::shared_ptr<spdlog::logger> open_file_logger(const std::string& path)
 }
 
 int main(int argc, char* argv[]) {
+    // Asking for help must not start a terminal session (before this, `ti
+    // --help` was taken as a config path and dropped the user into the TUI
+    // with default settings). Handled before any logging or TTY setup so it
+    // also works with stdout redirected.
+    if (argc > 1 &&
+        (std::string(argv[1]) == "-h" || std::string(argv[1]) == "--help")) {
+        std::printf(
+            "用法: ti [配置文件路径]\n"
+            "Usage: ti [config-file]\n\n"
+            "  term-ime 是终端里的中文输入法，启动后直接在当前终端输入。\n"
+            "  term-ime is a Chinese IME for the terminal; it runs in place.\n\n"
+            "  -h, --help   显示本帮助并退出 / show this help and exit\n\n"
+            "  配置文件默认 ~/.config/term-ime/config.json\n"
+            "  Config defaults to ~/.config/term-ime/config.json\n"
+            "  快捷键: ^A Space 切换模式  ^A S 设置  ^A ^C 退出\n"
+            "  Keys: ^A Space toggle mode  ^A S settings  ^A ^C quit\n"
+            "  文档 / docs: https://adam-ikari.github.io/term-ime/\n");
+        return 0;
+    }
+
     // 设置日志输出到文件
     std::string log_file;  // path the running logger writes to (shown on failure)
     bool file_logging = false;
