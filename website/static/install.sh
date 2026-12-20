@@ -222,16 +222,22 @@ case ":${PATH}:" in
         elif [[ -n "${BASH_VERSION:-}" ]] || [[ "$SHELL" == */bash ]]; then
             RC="${HOME}/.bashrc"
         fi
-        if [[ -n "$RC" ]]; then
-            # One grouped append rather than three separate ones: a shell rc is
-            # read by every future shell, so a partially-written line (interrupted
-            # mid-install) is worse than the trivial cost of one open().
-            {
-                echo ""
-                echo "# term-ime"
-                echo "export PATH=\"${BIN_DIR}:\$PATH\""
-            } >> "$RC"
-            echo ">> Added ${BIN_DIR} to PATH in ${RC}"
+        if [[ -n "$RC" && -d "$HOME" ]]; then
+            if grep -qF "export PATH=\"${BIN_DIR}:" "$RC" 2>/dev/null; then
+                # Re-running the installer used to append the same block again:
+                # the PATH check above sees this shell's PATH, not the rc's.
+                echo ">> ${BIN_DIR} already on PATH in ${RC}"
+            else
+                # One grouped append rather than three separate ones: a shell rc is
+                # read by every future shell, so a partially-written line (interrupted
+                # mid-install) is worse than the trivial cost of one open().
+                {
+                    echo ""
+                    echo "# term-ime"
+                    echo "export PATH=\"${BIN_DIR}:\$PATH\""
+                } >> "$RC"
+                echo ">> Added ${BIN_DIR} to PATH in ${RC}"
+            fi
             echo ">> Start a new shell or run: source ${RC}"
         else
             echo ">> Add to PATH manually: export PATH=\"${BIN_DIR}:\$PATH\""
