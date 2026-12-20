@@ -51,6 +51,7 @@ if [ "${#suites[@]}" -eq 0 ]; then
     test_fuzzy_pinyin
     test_punctuation
     test_paste_delivery
+    test_learning_e2e
   )
 fi
 

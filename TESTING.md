@@ -50,7 +50,7 @@
 
 ### 2. 端到端测试（python + PTY）— **CI 实际跑的就是这一批**
 
-这 14 个套件跑真实二进制：独立 HOME + 一次性 rime 用户目录 + PTY。它们是本项目
+这 15 个套件跑真实二进制：独立 HOME + 一次性 rime 用户目录 + PTY。它们是本项目
 最有价值的测试 —— 三个吞键 bug（Enter 不提交、`[7` 丢 7、转义序列被拆散）全是在这里
 被 e2e 断言逮住的，不是靠单元测试。
 
@@ -81,6 +81,7 @@
 | `test_config_types_e2e.py` | 配置加载侧消毒：越界钳制、坏类型按缺省 |
 | `test_punctuation.py` | 中文模式标点交给 librime punctuator，提交全角 |
 | `test_paste_delivery.py` | 大段粘贴到达率与**字节序**；`--stall` 让读者先睡，覆盖出站队列溢出 |
+| `test_learning_e2e.py` | 选词学习跨重启生效；模糊音 schema 开关前后共用一个 userdb（不同 schema 文件、同一词典） |
 
 **运行**: `./tools/run-e2e.sh`（全套，含重试与 FLAKY 汇总）；单套 `python3 tests/<name>.py`
 
