@@ -214,11 +214,8 @@ jobs:
         cp -r build/share/rime-data/* dist/term-ime/share/term-ime/rime-data/
         cp data/translations/*.json dist/term-ime/share/term-ime/translations/
         cp README.md dist/term-ime/
-        # Same reproducible archive flags as release.yml (see there).
-        EPOCH=$(git log -1 --format=%ct)
-        tar --sort=name --mtime="@${EPOCH}" --owner=0 --group=0 --numeric-owner \
-          -cJf term-ime-linux-x86_64.tar.xz -C dist term-ime
-        sha256sum term-ime-linux-x86_64.tar.xz > term-ime-linux-x86_64.tar.xz.sha256
+        # Same packer as release.yml (reproducible archive + sidecar).
+        ./tools/pack-release.sh x86_64 dist .
 
     - name: Run installer and verify binary
       run: |
@@ -325,9 +322,9 @@ jobs:
         STAGE="$(mktemp -d)"
         mkdir -p "$STAGE/term-ime/bin"
         cp build/term-ime "$STAGE/term-ime/bin/ti"
-        EPOCH=$(git log -1 --format=%ct)
-        (cd "$STAGE" && tar --sort=name --mtime="@${EPOCH}" --owner=0 --group=0 --numeric-owner \
-            -cJf term-ime-linux-x86_64.tar.xz term-ime)
+        # Plain tar on purpose: this stub exercises install.sh's checksum
+        # error handling, so pack-release.sh's sidecar must not be produced.
+        (cd "$STAGE" && tar -cJf term-ime-linux-x86_64.tar.xz term-ime)
         # deliberately NO .sha256 sidecar for the flaky case, and a 404 one
         # for the "not published" case
         python3 -m http.server 8896 --directory "$STAGE" >/dev/null 2>&1 &

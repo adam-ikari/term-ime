@@ -522,6 +522,10 @@ add_test(NAME input-e2e COMMAND test-input-e2e)
 add_test(NAME cli-help COMMAND term-ime --help)
 set_tests_properties(cli-help PROPERTIES PASS_REGULAR_EXPRESSION "用法")
 
+# The release tarball must pack reproducibly (same content, refreshed mtimes,
+# same hash). tools/pack-release.sh is what release.yml and ci.yml call.
+add_test(NAME pack-release COMMAND ${CMAKE_SOURCE_DIR}/tests/test_pack_release.sh)
+
 # Deterministic parser fuzzer: random byte streams split at random feed()
 # boundaries, with resizes, checking geometry/cursor/grid invariants. The
 # sanitizer job is where it earns its keep (ASan turns a bad grid index into a
