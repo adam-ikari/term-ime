@@ -5,7 +5,7 @@ category: reference
 status: active
 tags: [release, rehearsal, hash]
 created: "2026-12-20T20:51:35"
-updated: "2026-12-20T20:51:35"
+updated: "2026-12-20T21:55:27"
 ---
 
 <!-- compiled_truth -->
@@ -35,6 +35,16 @@ v1.3.1（`425e044`）在本机（Ubuntu 22.04、GCC 11.4.0，与 CI runner 同�
 - tar 的 mtime 来自 `git archive`（提交时间），xz 版本也会影响压缩字节，因此 tarball hash 只在本机同一工具链下可复现。
 
 
+
+## 安装到临时前缀 + 配置加载复核（同日，HEAD c0baf9f）
+
+- `cmake --install build --prefix /tmp/opencode/ti-prefix`：装出 `bin/ti` 与 `bin/term-ime` 别名，以及 rime-data、translations、LICENSES。
+- 安装树自足性（`tools/verify-install-tree.py build`）：14/14，翻译与 rime 数据都从前缀解析、不回落到 build 树，拼音出候选，quit chord 退出 0。
+- 显式配置路径：`ti /tmp/opencode/ti-custom.json`，内容 `{"max_candidates": 3, "ui_language": "en", "candidate_bar_position": "top"}`。日志出现 `Loaded config from: /tmp/opencode/ti-custom.json`；候选只剩 3 个；UI 为英文。
+- 安装出的 `ti` sha256：`663f09bb47833aba10126d8078e88885aab79c6599f6bf065213ee9cace83aec`（与工作树 `build/term-ime` 相同）。
+- 目标里提到「hwkbd 配置加载」：hwkbd 是另一个项目（`~/project/hwkbd_ime`），term-ime 仓库里没有任何 hwkbd 相关内容，这里按「安装后配置加载」验证。
+
+
 ## Timeline
 
 - time: 2026-12-20T20:51:35
@@ -47,4 +57,10 @@ v1.3.1（`425e044`）在本机（Ubuntu 22.04、GCC 11.4.0，与 CI runner 同�
   kind: decision
   summary: "v1.3.1 本地静态 Release 构建、ctest、打包与安装冒烟全部通过，记录产物 hash"
   source: "2026-12-20 本地演练"
+  affects: [release-rehearsal-2026-12-20]
+
+- time: 2026-12-20T21:55:27
+  kind: decision
+  summary: "补安装到临时前缀与显式配置路径加载的复核（14/14、max_candidates/ui_language 生效、ti sha256）"
+  source: "2026-12-20 本地复核"
   affects: [release-rehearsal-2026-12-20]
