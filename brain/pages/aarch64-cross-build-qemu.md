@@ -5,7 +5,7 @@ category: reference
 status: active
 tags: [aarch64, cross-compile, qemu, testing]
 created: "2026-12-19T02:49:53"
-updated: "2026-12-19T17:27:06"
+updated: "2026-12-20T13:24:04"
 ---
 
 <!-- compiled_truth -->
@@ -81,4 +81,10 @@ updated: "2026-12-19T17:27:06"
   kind: decision
   summary: Rewrote compiled_truth to the new best understanding
   source: brain update-truth
+  affects: [aarch64-cross-build-qemu]
+
+- time: 2026-12-20T13:24:04
+  kind: evidence
+  summary: "2026-12-20：从零按本页配方交叉构建（clang + sysroot + lld、STRIP_RELEASE=OFF），file 显示 aarch64 静态 ELF；qemu-aarch64-static 下 ctest -j8 229/229 通过（109.9s），覆盖新增的 settings-render、cli-help 与 CacheDir 用例。构建目录已删。"
+  source: "2026-12-20 巡检"
   affects: [aarch64-cross-build-qemu]
