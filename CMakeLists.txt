@@ -477,6 +477,22 @@ target_link_libraries(test-settings
     PRIVATE ftxui::screen
 )
 
+# Settings panel rendering: the panel is 19 rows by design, so a short
+# terminal used to clip it (and the focused row could fall off-screen). This
+# renders at 20 and at 12/15 rows for every focus index.
+add_executable(test-settings-render
+    tests/test_settings_render.cpp
+)
+
+target_link_libraries(test-settings-render
+    PRIVATE term-terminal
+    PRIVATE term-core
+    PRIVATE term-ime-lib
+    PRIVATE spdlog::spdlog
+    PRIVATE ftxui::dom
+    PRIVATE ftxui::screen
+)
+
 # Input processor end-to-end test
 add_executable(test-input-e2e
     tests/test_input_e2e.cpp
@@ -498,6 +514,7 @@ gtest_discover_tests(term-ime-tests)
 # appeared in `ctest -N`.
 add_test(NAME ui-jsx COMMAND test-ui-jsx)
 add_test(NAME settings COMMAND test-settings)
+add_test(NAME settings-render COMMAND test-settings-render)
 add_test(NAME input-e2e COMMAND test-input-e2e)
 
 # Deterministic parser fuzzer: random byte streams split at random feed()

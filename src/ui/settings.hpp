@@ -41,7 +41,10 @@ struct SettingsState {
 // Settings Panel Component
 // ============================================================================
 
-Element SettingsPanel(SettingsState& state);
+// terminal_rows <= 0 or >= kPanelDesignRows keeps the fixed 19-row layout;
+// a shorter terminal gets a scrollable viewport that follows the focus.
+inline constexpr int kPanelDesignRows = 19;
+Element SettingsPanel(SettingsState& state, int terminal_rows = 0);
 
 // ============================================================================
 // Settings Menu Actions

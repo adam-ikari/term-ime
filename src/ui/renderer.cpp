@@ -671,7 +671,7 @@ void Renderer::render_settings(ui::SettingsState& state) {
     auto ftxui_screen = ftxui::Screen::Create(ftxui::Dimension::Fixed(ws.ws_col), ftxui::Dimension::Fixed(ws.ws_row));
 
     // Render settings panel
-    auto element = ui::SettingsPanel(state);
+    auto element = ui::SettingsPanel(state, ws.ws_row);
     ftxui::Render(ftxui_screen, element);
 
     // The overlay covers the whole terminal; with a top bar origin mode has to

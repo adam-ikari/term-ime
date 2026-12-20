@@ -63,7 +63,7 @@ void NotifyChange(const SettingsState& state, const SettingsItem& item) {
 // Settings Panel Component
 // ============================================================================
 
-Element SettingsPanel(SettingsState& state) {
+Element SettingsPanel(SettingsState& state, int terminal_rows) {
     Elements content;
 
     // Title
@@ -88,9 +88,11 @@ Element SettingsPanel(SettingsState& state) {
             group_title = item.group_header;
         }
         if (in_group) {
-            group_rows.push_back(SettingsRow(item, focused));
+            group_rows.push_back(focused ? (SettingsRow(item, focused) | ftxui::focus)
+                                         : SettingsRow(item, focused));
         } else {
-            content.push_back(SettingsRow(item, focused));
+            content.push_back(focused ? (SettingsRow(item, focused) | ftxui::focus)
+                                      : SettingsRow(item, focused));
         }
     }
     if (in_group) {
@@ -111,10 +113,17 @@ Element SettingsPanel(SettingsState& state) {
     // Close button
     content.push_back(Text(""));
     bool close_focused = (state.focus_index >= static_cast<int>(state.items.size()));
-    content.push_back(SettingsMenuItem(I18n::t("settings.close"), close_focused));
+    auto close_item = SettingsMenuItem(I18n::t("settings.close"), close_focused);
+    content.push_back(close_focused ? (close_item | ftxui::focus) : close_item);
 
     // Wrap in border
     auto inner = VBox(std::move(content));
+    // The 19-row design assumes a 20-row terminal. On a shorter one the box
+    // would be clipped and the focused row could fall off-screen, so give the
+    // content a scrollable viewport that follows the focused row instead.
+    if (terminal_rows > 0 && terminal_rows < kPanelDesignRows) {
+        inner = inner | ftxui::yframe | ftxui::flex;
+    }
     auto bordered = ftxui::border(inner);
     auto colored = bordered | bgcolor(FtxuiColor::Black);
 
