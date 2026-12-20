@@ -5,7 +5,7 @@ category: reference
 status: active
 tags: [release, rehearsal, hash]
 created: "2026-12-20T20:51:35"
-updated: "2026-12-20T21:55:27"
+updated: "2026-12-20T22:26:56"
 ---
 
 <!-- compiled_truth -->
@@ -62,5 +62,11 @@ v1.3.1（`425e044`）在本机（Ubuntu 22.04、GCC 11.4.0，与 CI runner 同�
 - time: 2026-12-20T21:55:27
   kind: decision
   summary: "补安装到临时前缀与显式配置路径加载的复核（14/14、max_candidates/ui_language 生效、ti sha256）"
+  source: "2026-12-20 本地复核"
+  affects: [release-rehearsal-2026-12-20]
+
+- time: 2026-12-20T22:26:56
+  kind: evidence
+  summary: "install.sh 新增 --uninstall（76cef17）并本地验证：伪 release 装到临时前缀后卸载，bin（ti 与 term-ime 别名）与 share/term-ime 清空、.bashrc 里对应的 PATH 块删除、~/.config/term-ime 与 ~/.local/share/term-ime 保留、二次卸载 rc=0、卸载后重装正常。演练产物 hash 见正文（二进制 55e5524c…、tarball 489aadf7…）。"
   source: "2026-12-20 本地复核"
   affects: [release-rehearsal-2026-12-20]
