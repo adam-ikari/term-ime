@@ -55,7 +55,7 @@ int main() {
     // viewport must follow the focus instead -- whichever row is focused, its
     // label has to be on the rendered screen.
     const int last = static_cast<int>(state.items.size());  // close button
-    for (int rows : {12, 15}) {
+    for (int rows : {1, 2, 3, 4, 5, 6, 8, 12, 15}) {
         for (int idx = 0; idx <= last; ++idx) {
             state.focus_index = idx;
             const std::string screen = render(state, rows, 60);
@@ -64,8 +64,12 @@ int main() {
                                                            : I18n::t("settings.close");
             check(std::to_string(rows) + " rows: focused row visible (" + label + ")",
                   has_line(screen, label));
-            check(std::to_string(rows) + " rows: bottom border kept",
-                  has_line(screen, "╰"), "focus=" + std::to_string(idx));
+            // Below three rows the border would fill the terminal and hide
+            // every row, so the panel drops it on purpose.
+            if (rows >= 3) {
+                check(std::to_string(rows) + " rows: bottom border kept",
+                      has_line(screen, "╰"), "focus=" + std::to_string(idx));
+            }
         }
     }
 

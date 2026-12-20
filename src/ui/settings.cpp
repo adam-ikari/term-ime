@@ -124,10 +124,15 @@ Element SettingsPanel(SettingsState& state, int terminal_rows) {
     if (terminal_rows > 0 && terminal_rows < kPanelDesignRows) {
         inner = inner | ftxui::yframe | ftxui::flex;
     }
-    auto bordered = ftxui::border(inner);
-    auto colored = bordered | bgcolor(FtxuiColor::Black);
+    // A border costs two rows. Below three rows it would fill the whole
+    // terminal and hide every row, so the frame is dropped and the focused row
+    // stays readable.
+    Element panel = inner;
+    if (terminal_rows <= 0 || terminal_rows >= 3) {
+        panel = ftxui::border(inner) | bgcolor(FtxuiColor::Black);
+    }
 
-    return VBox({Filler(), HBox({Filler(), colored, Filler()}), Filler()});
+    return VBox({Filler(), HBox({Filler(), panel, Filler()}), Filler()});
 }
 
 // ============================================================================
