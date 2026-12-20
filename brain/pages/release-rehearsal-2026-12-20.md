@@ -5,7 +5,7 @@ category: reference
 status: active
 tags: [release, rehearsal, hash]
 created: "2026-12-20T20:51:35"
-updated: "2026-12-21T00:12:14"
+updated: "2026-12-21T00:42:03"
 ---
 
 <!-- compiled_truth -->
@@ -33,7 +33,7 @@ v1.3.1（`425e044`）在本机（Ubuntu 22.04、GCC 11.4.0，与 CI runner 同�
 
 - 同一份源码在不同构建目录下的二进制 hash 不同（本次 `55e5524c`，工作树增量构建是 `54ddb388`），所以本地 hash 不能当发布坐标。
 - 二进制 hash 在同一构建路径下可复现：2026-12-21 从 tag 重建，得到同一个 `55e5524c…`。
-- tarball hash **不可复现**：tar 记录的是拷贝/构建后的 mtime，同一环境重建得到 `ba184622…` 而不是记录的 `489aadf7…`。正式产物以 CI 的 sidecar 为准。
+- tarball hash 曾不可复现：tar 记录拷贝/构建后的 mtime，同环境重建得到 `ba184622…` 而不是 `489aadf7…`。**2026-12-21 已修（0617742）**：release.yml 与 ci.yml 的打包加 `--sort=name --mtime=@<commit time> --owner=0 --group=0 --numeric-owner`，同一内容重建两次都是 `64c6909a…`（未加参数时是 `da54e761…` / `0020d649…`）。
 - 用演练 tarball 做 install→uninstall 往返：checksum 校验通过，装出的 `ti` 仍是 `55e5524c…`，`ti --help` 正常；卸载后 bin/share 清空、rc 行删除、用户数据保留。
 
 
@@ -76,5 +76,11 @@ v1.3.1（`425e044`）在本机（Ubuntu 22.04、GCC 11.4.0，与 CI runner 同�
 - time: 2026-12-21T00:12:14
   kind: decision
   summary: "12-21 复核：二进制 hash 可复现（55e5524c），tarball hash 不可复现（mtime）；install→uninstall 往返干净"
+  source: "2026-12-21 复核"
+  affects: [release-rehearsal-2026-12-20]
+
+- time: 2026-12-21T00:42:03
+  kind: decision
+  summary: "tarball 改为可复现打包（固定 mtime/owner/排序），两次打包 hash 一致 64c6909a"
   source: "2026-12-21 复核"
   affects: [release-rehearsal-2026-12-20]
