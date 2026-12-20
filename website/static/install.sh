@@ -87,6 +87,10 @@ if [[ -z "$PREFIX" ]]; then
     echo "error: HOME is not set; pass --prefix <dir>" >&2
     exit 1
 fi
+# A trailing slash would make the PATH line differ between install and
+# uninstall (and every path double-slashed); normalize once.
+PREFIX="${PREFIX%/}"
+[[ -n "$PREFIX" ]] || PREFIX="/"
 
 # Uninstall: remove exactly what an install wrote -- the two binaries, the
 # shared data and the PATH block this prefix added. The user's config and the
@@ -97,9 +101,12 @@ if [[ "$UNINSTALL" == "1" ]]; then
     echo ">> Uninstalling term-ime from ${PREFIX}"
     ${SUDO} rm -f "${PREFIX}/bin/ti" "${PREFIX}/bin/term-ime"
     ${SUDO} rm -rf "${PREFIX}/share/term-ime"
-    rc="$(shell_rc)"
     entry="export PATH=\"${PREFIX}/bin:\$PATH\""
-    if [[ -n "$rc" && -f "$rc" ]] && grep -qF "$entry" "$rc"; then
+    # Either rc may hold it: the shell that installed need not be the one
+    # running the uninstall.
+    for rc in "${HOME:-}/.bashrc" "${HOME:-}/.zshrc"; do
+        [[ -f "$rc" ]] || continue
+        grep -qF "$entry" "$rc" || continue
         tmp="$(mktemp)"
         # Drop the export line plus the "# term-ime" header and blank line that
         # install.sh writes right before it; anything else in the file stays.
@@ -118,7 +125,7 @@ if [[ "$UNINSTALL" == "1" ]]; then
             }' "$rc" > "$tmp"
         mv "$tmp" "$rc"
         echo ">> Removed ${PREFIX}/bin from PATH in ${rc}"
-    fi
+    done
     echo ">> Kept user data:"
     echo "   config:  ${XDG_CONFIG_HOME:-${HOME:-~}/.config}/term-ime"
     echo "   rime:    ${XDG_DATA_HOME:-${HOME:-~}/.local/share}/term-ime"
