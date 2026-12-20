@@ -5,7 +5,7 @@ category: decision
 status: active
 tags: [rime, startup, pty, testing]
 created: "2026-09-15T03:17:45"
-updated: "2026-09-15T03:17:45"
+updated: "2026-12-20T18:44:35"
 ---
 
 <!-- compiled_truth -->
@@ -37,4 +37,10 @@ updated: "2026-09-15T03:17:45"
   kind: decision
   summary: "冷启动（全新 XDG_DATA_HOME）时 librime 首次部署在 App::init 内阻塞约 5s，期间键盘输入不被处理；必须先画提示帧，测试必须先等就绪门。"
   source: "2026-09-15 白屏/半帧缺陷定位"
+  affects: [startup-readiness-window]
+
+- time: 2026-12-20T18:44:35
+  kind: evidence
+  summary: "磁盘将满/只读 HOME 的启动行为（12-20 实测）：8MB tmpfs 上 rime 首次部署会在 mmap 写里 SIGBUS（无异常、终端留 raw），修复 273b246 在初始化前按最近已存在祖先检查可用空间（<32MB 拒绝），修复后应用退化为无输入法终端、shell 正常、quit chord 退出 0；只读 HOME 下同样可启动、可执行 shell 命令、quit=0。"
+  source: "2026-12-20 巡检"
   affects: [startup-readiness-window]
