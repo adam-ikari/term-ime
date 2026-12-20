@@ -5,7 +5,7 @@ category: reference
 status: active
 tags: [testing, ctest, baseline]
 created: "2026-12-20T22:59:41"
-updated: "2026-12-20T22:59:41"
+updated: "2026-12-20T23:23:10"
 ---
 
 <!-- compiled_truth -->
@@ -25,6 +25,12 @@ x86 Release 全量 CTest（229 项）在 12 核、load average < 3 时约 **82 �
 判断「这次是不是变慢了」时先记录当时的 load average；超过 2 倍基线先怀疑机器负载，再怀疑代码。
 
 
+
+## 并行
+
+`ctest -j12`：**20.1s**，229/229（2026-12-20，同一负载区间）。串行仍是默认（顺序依赖问题只在串行下暴露），赶时间时可以用并行。
+
+
 ## Timeline
 
 - time: 2026-12-20T22:59:41
@@ -36,5 +42,11 @@ x86 Release 全量 CTest（229 项）在 12 核、load average < 3 时约 **82 �
 - time: 2026-12-20T22:59:41
   kind: decision
   summary: "229 项约 82s（12 核，load<3）；高负载时可到 200s"
+  source: "2026-12-20 巡检"
+  affects: [x86-ctest-timing-baseline]
+
+- time: 2026-12-20T23:23:10
+  kind: decision
+  summary: "补并行数字：ctest -j12 20.1s，229/229"
   source: "2026-12-20 巡检"
   affects: [x86-ctest-timing-baseline]
