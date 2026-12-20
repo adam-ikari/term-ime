@@ -135,11 +135,17 @@ def main():
         check("row shows the second language", ok)
         s.send(b"\x1b")  # close (saves)
 
-        log = wait_file(os.path.join(s.home, ".cache", "term-ime", "term-ime.log"), "Language changed to")
+        # Switching the schema deploys synchronously and can take far longer
+        # than a few seconds on a loaded machine; the save on panel close is
+        # queued behind it. Both waits poll, so a larger bound costs nothing on
+        # a fast run and stops the loaded-run flake (2/24 in an 8-way stress).
+        log = wait_file(os.path.join(s.home, ".cache", "term-ime", "term-ime.log"),
+                        "Language changed to", seconds=30.0)
         check("engine callback ran", "Language changed to: 繁體中文" in log and "luna_pinyin" in log,
               next((l for l in log.splitlines() if "Language changed" in l), "")[-70:])
 
-        cfg = wait_file(os.path.join(s.home, ".config", "term-ime", "config.json"), "zh-Hant")
+        cfg = wait_file(os.path.join(s.home, ".config", "term-ime", "config.json"), "zh-Hant",
+                        seconds=30.0)
         check("choice persisted", '"active_language": "zh-Hant"' in cfg)
     finally:
         s.close()
