@@ -5,7 +5,7 @@ category: reference
 status: active
 tags: [testing, ctest, baseline]
 created: "2026-12-20T22:59:41"
-updated: "2026-12-20T23:23:10"
+updated: "2026-12-20T23:46:59"
 ---
 
 <!-- compiled_truth -->
@@ -31,6 +31,17 @@ x86 Release 全量 CTest（229 项）在 12 核、load average < 3 时约 **82 �
 `ctest -j12`：**20.1s**，229/229（2026-12-20，同一负载区间）。串行仍是默认（顺序依赖问题只在串行下暴露），赶时间时可以用并行。
 
 
+
+## 其他门的耗时（同日实测，12 核，load 约 2.5）
+
+| 门 | 耗时 |
+|---|---|
+| `tools/run-e2e.sh`（15 套 python e2e） | 580s，0 failed |
+| ASan+UBSan `ctest`（229 项） | 711s |
+| aarch64（qemu）`ctest -j8`（229 项） | 110s |
+| `ctest -j12`（229 项） | 20s |
+
+
 ## Timeline
 
 - time: 2026-12-20T22:59:41
@@ -48,5 +59,11 @@ x86 Release 全量 CTest（229 项）在 12 核、load average < 3 时约 **82 �
 - time: 2026-12-20T23:23:10
   kind: decision
   summary: "补并行数字：ctest -j12 20.1s，229/229"
+  source: "2026-12-20 巡检"
+  affects: [x86-ctest-timing-baseline]
+
+- time: 2026-12-20T23:46:59
+  kind: decision
+  summary: "补其他门的耗时：e2e 580s、ASan ctest 711s、aarch64 ctest 110s、并行 ctest 20s"
   source: "2026-12-20 巡检"
   affects: [x86-ctest-timing-baseline]
