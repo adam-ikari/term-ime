@@ -2,10 +2,10 @@
 id: project-status-2026-12-20
 title: "项目状态总结（2026-12-20）"
 category: project
-status: active
+status: archived
 tags: [status, summary, backlog]
 created: "2026-12-20T03:14:44"
-updated: "2026-12-20T13:35:42"
+updated: "2026-12-21T03:48:58"
 ---
 
 <!-- compiled_truth -->
@@ -73,4 +73,10 @@ updated: "2026-12-20T13:35:42"
   kind: decision
   summary: "12-20 晚复核：三份 CTest 均 229/229，外层 53/53，tag 后仍有提交"
   source: "2026-12-20 巡检"
+  affects: [project-status-2026-12-20]
+
+- time: 2026-12-21T03:48:58
+  kind: reversal
+  summary: "被 project-status-2026-12-21 取代：v1.3.0 未发布、tag 已删，v1.3.1 已手动发布"
+  source: brain archive-page
   affects: [project-status-2026-12-20]
