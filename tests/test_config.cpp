@@ -279,6 +279,34 @@ TEST_F(ConfigTest, ShellResolutionPrefersExplicitValue) {
     if (!restore.empty()) setenv("SHELL", restore.c_str(), 1);
 }
 
+// The log directory follows the XDG spec like the config path does: an
+// XDG_CACHE_HOME that is set and non-empty wins, an empty one means unset,
+// and HOME/.cache is the fallback.
+TEST_F(ConfigTest, CacheDirFollowsXdgThenHome) {
+    const char* saved_cache = getenv("XDG_CACHE_HOME");
+    const std::string restore_cache = saved_cache ? saved_cache : "";
+    const bool had_cache = saved_cache != nullptr;
+    const char* saved_home = getenv("HOME");
+    const std::string restore_home = saved_home ? saved_home : "";
+    const bool had_home = saved_home != nullptr;
+
+    setenv("XDG_CACHE_HOME", "/xdg/cache", 1);
+    EXPECT_EQ(AppConfig::cache_dir(), "/xdg/cache/term-ime");
+
+    setenv("XDG_CACHE_HOME", "", 1);  // empty means unset
+    setenv("HOME", "/home/u", 1);
+    EXPECT_EQ(AppConfig::cache_dir(), "/home/u/.cache/term-ime");
+
+    unsetenv("XDG_CACHE_HOME");
+    EXPECT_EQ(AppConfig::cache_dir(), "/home/u/.cache/term-ime");
+
+    unsetenv("HOME");
+    EXPECT_EQ(AppConfig::cache_dir(), "/tmp/.cache/term-ime");
+
+    if (had_cache) setenv("XDG_CACHE_HOME", restore_cache.c_str(), 1); else unsetenv("XDG_CACHE_HOME");
+    if (had_home) setenv("HOME", restore_home.c_str(), 1); else unsetenv("HOME");
+}
+
 // M1: log_level is one of debug/info/warn/error. An unknown string or a
 // non-string value falls back to the default WITHOUT discarding the rest of
 // the file.

@@ -219,6 +219,20 @@ std::string AppConfig::default_path() {
     return "config.json";
 }
 
+std::string AppConfig::cache_dir() {
+    // Same XDG rule as default_path, for the cache directory: an empty value
+    // means unset, otherwise the path turns relative to the cwd.
+    const char* xdg_cache = getenv("XDG_CACHE_HOME");
+    if (xdg_cache && *xdg_cache) {
+        return (fs::path(xdg_cache) / "term-ime").string();
+    }
+    const char* home = getenv("HOME");
+    if (home && *home) {
+        return (fs::path(home) / ".cache" / "term-ime").string();
+    }
+    return (fs::path("/tmp") / ".cache" / "term-ime").string();
+}
+
 AppConfig AppConfig::load(const std::string& path) {
     fs::path p(path);
 

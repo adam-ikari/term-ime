@@ -70,6 +70,11 @@ struct AppConfig {
     // Get default config path
     static std::string default_path();
 
+    // Directory the app writes its log into: XDG_CACHE_HOME/term-ime when
+    // set, else HOME/.cache/term-ime (the XDG rule default_path follows for
+    // config, applied to the cache dir).
+    static std::string cache_dir();
+
     // Shell used when the config leaves "shell" unset: $SHELL, else /bin/bash.
     static std::string default_shell();
 

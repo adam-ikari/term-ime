@@ -61,8 +61,7 @@ int main(int argc, char* argv[]) {
     std::string log_file;  // path the running logger writes to (shown on failure)
     bool file_logging = false;
     try {
-        const std::filesystem::path log_dir =
-            std::filesystem::path(getenv("HOME") ? getenv("HOME") : "/tmp") / ".cache" / "term-ime";
+        const std::filesystem::path log_dir = AppConfig::cache_dir();
         std::filesystem::create_directories(log_dir);
         log_file = (log_dir / "term-ime.log").string();
         auto logger = open_file_logger(log_file);
