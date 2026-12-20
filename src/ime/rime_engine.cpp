@@ -111,6 +111,24 @@ bool RimeIme::initialize() {
     resolved_shared_dir_ = shared_dir;
     resolved_user_dir_ = user_dir;
 
+    // The first deploy writes the compiled table (~26 MB) under the user dir.
+    // On a nearly full filesystem librime dies inside an mmap write with
+    // SIGBUS: no exception, no message, and the outer terminal is left in raw
+    // mode. Refuse up front and degrade to "terminal without the IME", which
+    // is how every other failed rime install already behaves. The user dir may
+    // not exist yet on a first run, so ask the nearest existing ancestor.
+    std::error_code space_ec;
+    std::filesystem::path space_probe = user_dir;
+    while (!std::filesystem::exists(space_probe, space_ec) && space_probe.has_parent_path()) {
+        space_probe = space_probe.parent_path();
+    }
+    const auto space = std::filesystem::space(space_probe, space_ec);
+    if (!space_ec && space.available < 32ull * 1024 * 1024) {
+        spdlog::error("Only {} MiB free under {}: the rime deploy needs ~26 MB and would crash",
+                      space.available / (1024 * 1024), space_probe.string());
+        return false;
+    }
+
     traits.distribution_name = "term-ime";
     traits.distribution_code_name = "term-ime";
     traits.distribution_version = "1.0.0";
