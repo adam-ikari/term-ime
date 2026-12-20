@@ -20,6 +20,7 @@ PREFIX=""
 [[ -n "${HOME:-}" ]] && PREFIX="${HOME}/.local"
 VERSION=""
 SUDO=""
+UNINSTALL=0
 
 print_usage() {
     cat <<'EOF'
@@ -28,6 +29,7 @@ term-ime installer
 Options:
   --version <tag>   Release tag to install (default: latest)
   --prefix <dir>    Install prefix (default: ~/.local — no sudo needed)
+  --uninstall       Remove an installed copy (user config and learned data stay)
   -h, --help        Show this help
 
 Install modes:
@@ -39,6 +41,28 @@ Install modes:
     curl -fsSL .../install.sh | bash -s -- --prefix /usr/local
     # Installs to /usr/local/bin/ti (term-ime is a compatibility alias) — may need sudo
 EOF
+}
+
+# Sets SUDO when the nearest existing ancestor of $1 is not writable. Done
+# before creating anything: `mkdir -p` on a root-owned parent fails under
+# `set -e` before a later writability check could run.
+determine_sudo() {
+    local probe="$1"
+    while [[ ! -e "$probe" ]]; do
+        probe="$(dirname "$probe")"
+    done
+    if [[ ! -w "$probe" ]]; then
+        SUDO="sudo"
+    fi
+}
+
+# The rc file this shell reads, or empty when it is neither bash nor zsh.
+shell_rc() {
+    if [[ -n "${ZSH_VERSION:-}" ]] || [[ "$SHELL" == */zsh ]]; then
+        echo "${HOME:-}/.zshrc"
+    elif [[ -n "${BASH_VERSION:-}" ]] || [[ "$SHELL" == */bash ]]; then
+        echo "${HOME:-}/.bashrc"
+    fi
 }
 
 while [[ $# -gt 0 ]]; do
@@ -53,6 +77,7 @@ while [[ $# -gt 0 ]]; do
             # report "HOME is not set" even when HOME was set.
             [[ -n "${2:-}" ]] || { echo "error: --prefix needs a value" >&2; exit 1; }
             PREFIX="$2";  shift 2 ;;
+        --uninstall) UNINSTALL=1; shift ;;
         -h|--help) print_usage; exit 0 ;;
         *) echo "Unknown option: $1" >&2; print_usage; exit 1 ;;
     esac
@@ -61,6 +86,43 @@ done
 if [[ -z "$PREFIX" ]]; then
     echo "error: HOME is not set; pass --prefix <dir>" >&2
     exit 1
+fi
+
+# Uninstall: remove exactly what an install wrote -- the two binaries, the
+# shared data and the PATH block this prefix added. The user's config and the
+# learned dictionary under the XDG dirs are user data, not install output, so
+# they stay (the message says where they are).
+if [[ "$UNINSTALL" == "1" ]]; then
+    determine_sudo "${PREFIX}/bin"
+    echo ">> Uninstalling term-ime from ${PREFIX}"
+    ${SUDO} rm -f "${PREFIX}/bin/ti" "${PREFIX}/bin/term-ime"
+    ${SUDO} rm -rf "${PREFIX}/share/term-ime"
+    rc="$(shell_rc)"
+    entry="export PATH=\"${PREFIX}/bin:\$PATH\""
+    if [[ -n "$rc" && -f "$rc" ]] && grep -qF "$entry" "$rc"; then
+        tmp="$(mktemp)"
+        # Drop the export line plus the "# term-ime" header and blank line that
+        # install.sh writes right before it; anything else in the file stays.
+        awk -v want="$entry" '
+            { line[NR] = $0 }
+            END {
+                for (i = 1; i <= NR; i++)
+                    if (line[i] == want) {
+                        drop[i] = 1
+                        if (i > 1 && line[i-1] == "# term-ime") {
+                            drop[i-1] = 1
+                            if (i > 2 && line[i-2] == "") drop[i-2] = 1
+                        }
+                    }
+                for (i = 1; i <= NR; i++) if (!drop[i]) print line[i]
+            }' "$rc" > "$tmp"
+        mv "$tmp" "$rc"
+        echo ">> Removed ${PREFIX}/bin from PATH in ${rc}"
+    fi
+    echo ">> Kept user data:"
+    echo "   config:  ${XDG_CONFIG_HOME:-${HOME:-~}/.config}/term-ime"
+    echo "   rime:    ${XDG_DATA_HOME:-${HOME:-~}/.local/share}/term-ime"
+    exit 0
 fi
 
 # Pick an HTTP client up front, before anything needs the network.
@@ -171,17 +233,10 @@ if [[ -z "$BIN" ]]; then
     exit 1
 fi
 
-# Install binary. Decide about sudo BEFORE creating anything: `mkdir -p` on a
-# root-owned parent fails under `set -e` with a bare permission error, so the
-# writability check below never got a chance to run. The documented system
-# install (--prefix /usr/local) only worked because /usr/local/bin existed.
-probe="${PREFIX}/bin"
-while [[ ! -e "$probe" ]]; do
-    probe="$(dirname "$probe")"
-done
-if [[ ! -w "$probe" ]]; then
-    SUDO="sudo"
-fi
+# Install binary. Decide about sudo BEFORE creating anything (see
+# determine_sudo): the documented system install (--prefix /usr/local) only
+# worked because /usr/local/bin happened to exist.
+determine_sudo "${PREFIX}/bin"
 ${SUDO} mkdir -p "${PREFIX}/bin"
 
 ${SUDO} install -m 0755 "$BIN" "${PREFIX}/bin/ti"
@@ -228,12 +283,7 @@ BIN_DIR="${PREFIX}/bin"
 case ":${PATH}:" in
     *":${BIN_DIR}:"*) ;;
     *)
-        RC=""
-        if [[ -n "${ZSH_VERSION:-}" ]] || [[ "$SHELL" == */zsh ]]; then
-            RC="${HOME:-}/.zshrc"
-        elif [[ -n "${BASH_VERSION:-}" ]] || [[ "$SHELL" == */bash ]]; then
-            RC="${HOME:-}/.bashrc"
-        fi
+        RC="$(shell_rc)"
         if [[ -n "$RC" && -d "${HOME:-}" ]]; then
             if grep -qF "export PATH=\"${BIN_DIR}:" "$RC" 2>/dev/null; then
                 # Re-running the installer used to append the same block again:
