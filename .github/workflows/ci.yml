@@ -214,6 +214,8 @@ jobs:
         cp -r build/share/rime-data/* dist/term-ime/share/term-ime/rime-data/
         cp data/translations/*.json dist/term-ime/share/term-ime/translations/
         cp README.md dist/term-ime/
+        cp NOTICE dist/term-ime/
+        cp THIRD-PARTY-LICENSES.md dist/term-ime/
         # Same packer as release.yml (reproducible archive + sidecar).
         ./tools/pack-release.sh x86_64 dist .
 

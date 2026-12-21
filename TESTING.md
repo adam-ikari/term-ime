@@ -22,7 +22,7 @@
 | `test_language.cpp` | LanguageManager：回退、启用过滤、next/prev 环绕、回调 | 8 |
 | `test_child_output_filter.cpp` | 子进程输出过滤：私有模式列表、CSI 默认参数、丢弃判定 | 4 |
 | `test_pty_stall.cpp` | 出站队列溢出：连续前缀不变量（PTY 集成） | 3 |
-| **合计** | | **219**（另有 11 个手工测试（二进制与脚本）注册在 CTest：`ctest -N` 共 231 项） |
+| **合计** | | **219**（另有 12 个手工测试（二进制与脚本）注册在 CTest：`ctest -N` 共 232 项） |
 
 **运行**: `./build/term-ime-tests`（或 `ctest --test-dir build`）
 

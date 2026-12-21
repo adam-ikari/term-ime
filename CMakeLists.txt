@@ -530,6 +530,10 @@ add_test(NAME pack-release COMMAND ${CMAKE_SOURCE_DIR}/tests/test_pack_release.s
 # extraction dir); a prefixed name broke every fresh install from v1.3.1.
 add_test(NAME install-sidecar COMMAND ${CMAKE_SOURCE_DIR}/tests/test_install_sidecar.sh)
 
+# The customer-facing third-party manifest and the shipped LICENSES/ must agree
+# in both directions.
+add_test(NAME licenses-manifest COMMAND ${CMAKE_SOURCE_DIR}/tests/test_licenses_manifest.sh)
+
 # Deterministic parser fuzzer: random byte streams split at random feed()
 # boundaries, with resizes, checking geometry/cursor/grid invariants. The
 # sanitizer job is where it earns its keep (ASan turns a bad grid index into a

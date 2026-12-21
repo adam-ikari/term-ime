@@ -68,6 +68,8 @@ jobs:
           # 静态二进制内嵌多个第三方库，且 rime-data 含 LGPL-3.0 数据 ——
           # 重分发时必须随附版权声明与许可全文。
           cp LICENSE dist/term-ime/
+          cp NOTICE dist/term-ime/
+          cp THIRD-PARTY-LICENSES.md dist/term-ime/
           cp -r LICENSES dist/term-ime/
           cp README.md dist/term-ime/
           # Reproducible archive (fixed mtime/owner/sort) + sidecar; the same

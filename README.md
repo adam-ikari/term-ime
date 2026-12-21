@@ -23,7 +23,7 @@ SSH 进服务器，敲 `ti`，`Ctrl+A Space` 切中文，输 `nihao`：
 
 空格或 `1` 上屏 `你好`；候选栏按终端宽度自适应，窄终端不露半截词。
 
-→ 网站首页有 live 动画演示：https://adam-ikari.github.io/term-ime/
+→ 网站首页有 live 动画演示：https://adam-ikari.github.io/term-ime/；仓库内静态演示页（真实终端截图 + 5 分钟上手）：[`docs/demo/index.html`](docs/demo/index.html)
 
 ## 特性
 
@@ -273,4 +273,4 @@ cd build && ctest --output-on-failure
 
 ## 许可证
 
-本项目源码 MIT。发行版二进制静态链接多个第三方库，且随包拼音数据含 LGPL-3.0（`luna_pinyin.dict.yaml`、`essay.txt`、`opencc/emoji*`、`pinyin.yaml`、`luna_pinyin*.schema.yaml`）、Apache-2.0（`opencc/` 的 json 与 ocd2，OpenCC 派生）与 MIT（`thuocl.dict.yaml`，THUOCL 词表 + 本项目生成注音）文件 —— 许可全文与逐文件授权见随包 `LICENSES/`、`share/term-ime/rime-data/LICENSE` 与 `share/term-ime/rime-data/LICENSE-schemas.txt`，详见[许可与分发页](https://adam-ikari.github.io/term-ime/docs/license)。
+本项目源码 MIT。发行版二进制静态链接多个第三方库，且随包拼音数据含 LGPL-3.0（`luna_pinyin.dict.yaml`、`essay.txt`、`opencc/emoji*`、`pinyin.yaml`、`luna_pinyin*.schema.yaml`）、Apache-2.0（`opencc/` 的 json 与 ocd2，OpenCC 派生）与 MIT（`thuocl.dict.yaml`，THUOCL 词表 + 本项目生成注音）文件 —— 许可全文与逐文件授权见随包 `LICENSES/`、`share/term-ime/rime-data/LICENSE` 与 `share/term-ime/rime-data/LICENSE-schemas.txt`，详见[许可与分发页](https://adam-ikari.github.io/term-ime/docs/license)。 商业化就绪的分区清单（核心引擎 / TUI 组件 / 词库三类，逐项可商用判定，copyleft 数据的隔离与替换建议）见 [`docs/licensing/INVENTORY.md`](docs/licensing/INVENTORY.md)。

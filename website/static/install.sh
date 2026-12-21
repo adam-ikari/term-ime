@@ -278,10 +278,13 @@ LIC_DEST="${PREFIX}/share/term-ime"
 if [[ -d "$LIC_SRC" ]]; then
     ${SUDO} mkdir -p "$LIC_DEST/LICENSES"
     ${SUDO} cp -r "$LIC_SRC"/* "$LIC_DEST/LICENSES/"
-    # Project's own MIT license sits next to the binary, mirroring the tarball.
-    if [[ -f "${EXTRACT_ROOT}/LICENSE" ]]; then
-        ${SUDO} cp "${EXTRACT_ROOT}/LICENSE" "$LIC_DEST/LICENSE"
-    fi
+    # Project's own MIT license, the overall NOTICE and the third-party
+    # manifest sit next to the binary, mirroring the tarball.
+    for doc in LICENSE NOTICE THIRD-PARTY-LICENSES.md; do
+        if [[ -f "${EXTRACT_ROOT}/${doc}" ]]; then
+            ${SUDO} cp "${EXTRACT_ROOT}/${doc}" "$LIC_DEST/${doc}"
+        fi
+    done
     echo ">> Installed license texts to ${LIC_DEST}"
 fi
 
