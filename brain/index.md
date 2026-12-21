@@ -1,6 +1,6 @@
 # Brain Index
 
-_Auto-generated. Last updated 2026-12-21T04:41:04.531Z._
+_Auto-generated. Last updated 2026-12-21T05:14:01.324Z._
 
 - [aarch64-cross-build-qemu](pages/aarch64-cross-build-qemu.md) — category: reference | tags: [aarch64, cross-compile, qemu, testing] | ## 结论
 - [branch-release-governance](pages/branch-release-governance.md) — category: decision | tags: [release, ci, branching] | 分支与发布的治理（2026-10-13 起生效）。
@@ -53,4 +53,5 @@ _Auto-generated. Last updated 2026-12-21T04:41:04.531Z._
 - [termux-android-target](pages/termux-android-target.md) — category: decision | tags: [termux, android, build, cmake] | ## 结论：Termux 支持已彻底删除（2026-10-02）
 - [thuocl-supplement](pages/thuocl-supplement.md) — category: decision | tags: [dict, license, gate] | ## 结论：取 THUOCL 的 4 字以上子集，74938 条，作为 `luna_pinyin.dict.yaml` 的 import
 - [website-spread-redesign](pages/website-spread-redesign.md) — category: decision | tags: [website, 传播, 文案] | **决定**：官网落地页按“可传播”重做，范围 = 结构 + 文案 + 视觉全做；主战场是中文技术社区（V2EX/掘金/知乎/公众号）。
+- [weekly-closeout-2026-12-21](pages/weekly-closeout-2026-12-21.md) — category: project | tags: [closeout, release, summary] | ## 收工声明（2026-12-21）
 - [x86-ctest-timing-baseline](pages/x86-ctest-timing-baseline.md) — category: reference | tags: [testing, ctest, baseline] | ## 结论
