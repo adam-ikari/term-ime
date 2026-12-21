@@ -4,7 +4,11 @@
 
 序列模型与重放在 `tests/monkey_sequences.py`(Action 数据类、加权生成器、P1–P7 定向探测序列、JSONL 日志/replay)。
 
-> 不需要 MCP 的命令行等价驱动：`python3 tests/fuzz_drive.py [rounds] [steps] [seed]` 导入同一份动作模型，跑全部定向探针与带期望输出的断言用例，并检查存活/关停。它不进 CI（一轮要付 librime 部署时间），详见 TESTING.md 第 2 节。
+> 现在的主要跑法是命令行等价驱动：`python3 tests/fuzz_drive.py [rounds] [steps] [seed]`
+> 导入同一份动作模型，跑全部定向探针与带期望输出的断言用例，并检查存活/关停。
+> 在 ASan 构建上跑时加 `FUZZ_REUSE_HOME=1` 复用预热的 HOME（否则首次部署慢过探针窗口，
+> 每轮都会误报 no repaint）。它不进 CI（一轮要付 librime 部署时间），详见 TESTING.md 第 2 节。
+> 下面用 term-debug-mcp 的方法保留为当时的记录。
 
 ## 运行方式
 
