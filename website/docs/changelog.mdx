@@ -6,6 +6,12 @@ sidebar_position: 9
 
 版本号沿用仓库的 Git tag。逐条提交与二进制下载见 [GitHub Releases](https://github.com/adam-ikari/term-ime/releases)。
 
+## 下一版（未发布）
+
+**安装器可以卸载了。** `install.sh --uninstall` 删掉 `ti`、`term-ime` 别名、共享数据与它写进 shell rc 的 PATH 行；配置与词库学习数据保留（并打印位置）。重复执行是 no-op；`--prefix` 带尾斜杠、或在另一个 shell 里卸载，也能正确清理。
+
+**发布打包可复现。** `tools/pack-release.sh` 统一了 release 与 CI 的打包（固定 mtime/owner/排序），同一内容两次打包 hash 一致；sidecar 只写文件基名，修掉 v1.3.1 首次安装校验失败的根因。
+
 ## v1.3.1
 
 **短终端下的设置面板与命令行入口。** 设置面板此前按 20 行终端设计：窗口不足 19 行时面板被裁到底部，焦点行可能完全看不见；现在内容放进跟随焦点的可滚动视口，边框保持完整，1–2 行的极端终端不再画边框（否则整屏只剩边框）。`ti --help` 此前被当成配置路径、静默启动界面；现在打印中英双语用法并退出，日志与终端都不初始化。日志目录也遵循 `XDG_CACHE_HOME`（此前只认 `~/.cache`），与配置和数据目录的 XDG 规则一致。
