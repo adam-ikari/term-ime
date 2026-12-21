@@ -1,6 +1,6 @@
 # Brain Index
 
-_Auto-generated. Last updated 2026-12-20T19:48:58.733Z._
+_Auto-generated. Last updated 2026-12-21T04:41:04.531Z._
 
 - [aarch64-cross-build-qemu](pages/aarch64-cross-build-qemu.md) — category: reference | tags: [aarch64, cross-compile, qemu, testing] | ## 结论
 - [branch-release-governance](pages/branch-release-governance.md) — category: decision | tags: [release, ci, branching] | 分支与发布的治理（2026-10-13 起生效）。
@@ -12,6 +12,7 @@ _Auto-generated. Last updated 2026-12-20T19:48:58.733Z._
 - [config-runtime-binding](pages/config-runtime-binding.md) — category: decision | tags: [config, shell, logging, rime] | 配置字段只有被运行时读到才算接线。
 - [config-save-never-throws](pages/config-save-never-throws.md) — category: decision | tags: [config, error-handling, libuv] | `AppConfig::save` **不抛异常**，返回 `bool` 表示成功与否（写失败、目录不可写、序列化失败都走 `false`）。
 - [cpp-standard-floor](pages/cpp-standard-floor.md) — category: decision | tags: [librime, build, cpp-standard, constraint] | librime fork 以 C++17 为地板，不可降级到 C++11。
+- [delivery-summary-2026-12-21](pages/delivery-summary-2026-12-21.md) — category: project | tags: [summary, delivery, metrics] | ## 结论
 - [dict-artifact-publication](pages/dict-artifact-publication.md) — category: decision | tags: [dict, release, artifact, versioning] | ## 词库留在 monorepo，但它是产物不是源码目录
 - [dictionary-repo-split](pages/dictionary-repo-split.md) — category: decision | tags: [dict, rime, release] | ## 词库在 librime fork 的 `dict/`：既是产物目录，也是生成工具目录
 - [distribution-licensing](pages/distribution-licensing.md) — category: decision | tags: [licensing, release, packaging] | **结论**：term-ime 源码 MIT，但**发行产物不是单一授权**：二进制静态链接约 15 个第三方库，随包 rime-data 混有 LGPL-3.0 / Apache-2.0 / MIT 数据。
