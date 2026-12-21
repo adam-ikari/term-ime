@@ -1,6 +1,6 @@
 # Brain Index
 
-_Auto-generated. Last updated 2026-12-21T06:22:44.561Z._
+_Auto-generated. Last updated 2026-12-21T06:34:52.803Z._
 
 - [aarch64-cross-build-qemu](pages/aarch64-cross-build-qemu.md) — category: reference | tags: [aarch64, cross-compile, qemu, testing] | ## 结论
 - [branch-release-governance](pages/branch-release-governance.md) — category: decision | tags: [release, ci, branching] | 分支与发布的治理（2026-10-13 起生效）。
@@ -28,6 +28,7 @@ _Auto-generated. Last updated 2026-12-21T06:22:44.561Z._
 - [librime-pin-rime-ice-merge](pages/librime-pin-rime-ice-merge.md) — category: decision | status: archived | tags: [librime, upstream, dict, licensing, regression] | ## 结论：pin 从 `76e17aee` 升到 fork `69af6ae7`（2026-11-19 `feat(dict): 全量并入 rime-ice`），升级完成；kokuji 回归被用户明确忽略，测试已删
 - [librime-standalone-portability](pages/librime-standalone-portability.md) — category: decision | tags: [librime, portability, boost, glog, regex] | **结论（2026-10-09 更新）**：本页标题写的「两处真实缺陷」已过时 —— 现在是**四处**
 - [librime-stl-contribution-policy](pages/librime-stl-contribution-policy.md) — category: decision | tags: [librime, process, upstream] | **结论（2026-10-09 用户策略）**：`adam-ikari/librime-stl` 是 term-ime 的引擎依赖 fork，但 **term-ime 侧不再主动维护它**。
+- [native-rerelease-checklist](pages/native-rerelease-checklist.md) — category: reference | tags: [release, actions, checklist] | ## 结论
 - [opencc-chain-for-simplified](pages/opencc-chain-for-simplified.md) — category: decision | tags: [rime, opencc, i18n, schema] | **opencc 变体字表 `variants_ext.txt` 的位置变了两次，现在在 librime fork 里。
 - [opencc-data-decoupling](pages/opencc-data-decoupling.md) — category: decision | tags: [rime, opencc, build, portability] | ## 边界：引擎链接 libopencc，数据来自词库产物
 - [parser-stream-state-contract](pages/parser-stream-state-contract.md) — category: concept | tags: [parser, utf8, csi, osc] | `Parser` 的输入是**任意切分的字节流**——PTY 的 read 边界与转义序列边界无关。
