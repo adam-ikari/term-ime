@@ -47,5 +47,23 @@ if install_into "$work/prefix2" "$work/install2.log"; then
     echo "FAIL: install.sh accepted a sidecar naming out/<archive>"
     exit 1
 fi
+[ ! -e "$work/prefix2/bin/ti" ] || { echo "FAIL: installed despite a failed check"; exit 1; }
+
+# Negative: a sidecar that names a file which does not exist must abort too.
+printf '%s  some-other-archive.tar.xz\n' "$hash" \
+    > "$work/release/term-ime-linux-x86_64.tar.xz.sha256"
+if install_into "$work/prefix3" "$work/install3.log"; then
+    echo "FAIL: install.sh accepted a sidecar naming a missing file"
+    exit 1
+fi
+
+# Negative: a wrong hash is the integrity guarantee itself -- it must abort.
+printf '%064d  term-ime-linux-x86_64.tar.xz\n' 0 \
+    > "$work/release/term-ime-linux-x86_64.tar.xz.sha256"
+if install_into "$work/prefix4" "$work/install4.log"; then
+    echo "FAIL: install.sh accepted a wrong checksum"
+    exit 1
+fi
+[ ! -e "$work/prefix4/bin/ti" ] || { echo "FAIL: installed despite a bad hash"; exit 1; }
 
 echo "PASS: install.sh verifies the packed sidecar and rejects a prefixed name"
