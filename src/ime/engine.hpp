@@ -33,6 +33,10 @@ class ImeEngine {
     virtual bool input(char ch) = 0;
     virtual ImeState state() const = 0;
     virtual ImeMode mode() const = 0;
+    // Changing the mode ends any in-progress composition (both directions):
+    // a composition left alive under English mode would swallow the keys that
+    // English mode promises to pass through. Setting the current mode again is
+    // a no-op. toggle_mode() is set_mode() with the other mode.
     virtual void set_mode(ImeMode mode) = 0;
     virtual void toggle_mode() = 0;
     virtual std::string buffer() const = 0;
@@ -41,6 +45,12 @@ class ImeEngine {
     // menu is up (or when the engine pages nothing).
     virtual ImeMenuPaging paging() const = 0;
     virtual std::u32string select(int index) = 0;
+    // Select the candidate the bar shows at `index` when the menu is on a later
+    // page than the selector's own position. librime maps a digit against the
+    // selection's page, so after paging the digit can miss the shown candidate
+    // (see RimeIme::select_page_head). Engines that keep the two aligned may
+    // implement it as select(index); the default does exactly that.
+    virtual std::u32string select_page_head(int index) { return select(index); }
     // Text librime committed as a side effect of the last key (punctuation's
     // full-width form, auto-commit, sentence commit). Drains the internal
     // commit queue: empty once nothing is pending. Keys that only start a

@@ -1,5 +1,6 @@
 # Build directories
 build/
+build-*/
 cmake-build-*/
 
 # Object files
@@ -19,6 +20,7 @@ term-ime-event
 # IDE
 .vscode/
 .idea/
+.qoder/
 *.swp
 *.swo
 

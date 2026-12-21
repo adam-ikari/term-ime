@@ -1,8 +1,20 @@
 #include "core/input_processor.hpp"
 #include <iostream>
-#include <cassert>
 
 using namespace input_sm;
+
+// Not CHECK(): it disappears under -DNDEBUG, which turns this whole binary
+// into a no-op that still exits 0. A check that cannot fail is worse than no
+// check -- it reports PASS.
+static int failures = 0;
+
+#define CHECK(cond)                                                         \
+    do {                                                                    \
+        if (!(cond)) {                                                      \
+            std::cout << "  FAIL line " << __LINE__ << ": " #cond << "\n";  \
+            ++failures;                                                     \
+        }                                                                   \
+    } while (0)
 
 void test_ctrl_a_space() {
     std::cout << "Test: Ctrl+A + Space (toggle mode)\n";
@@ -10,13 +22,13 @@ void test_ctrl_a_space() {
 
     // Send Ctrl+A (byte 1)
     auto r1 = proc.process(1);
-    assert(!r1.forward);
-    assert(!r1.toggle_mode);
+    CHECK(!r1.forward);
+    CHECK(!r1.toggle_mode);
 
     // Send Space
     auto r2 = proc.process(' ');
-    assert(r2.toggle_mode);
-    assert(!r2.forward);
+    CHECK(r2.toggle_mode);
+    CHECK(!r2.forward);
 
     std::cout << "  PASS\n";
 }
@@ -27,14 +39,14 @@ void test_ctrl_a_a() {
 
     // Send Ctrl+A
     auto r1 = proc.process(1);
-    assert(!r1.forward);
+    CHECK(!r1.forward);
 
     // Send 'a'
     auto r2 = proc.process('a');
-    assert(r2.forward);
-    assert(r2.data.size() == 2);
-    assert(r2.data[0] == 1);
-    assert(r2.data[1] == 'a');
+    CHECK(r2.forward);
+    CHECK(r2.data.size() == 2);
+    CHECK(r2.data[0] == 1);
+    CHECK(r2.data[1] == 'a');
 
     std::cout << "  PASS\n";
 }
@@ -45,14 +57,14 @@ void test_ctrl_a_s() {
 
     // Send Ctrl+A
     auto r1 = proc.process(1);
-    assert(!r1.forward);
+    CHECK(!r1.forward);
 
     // Send 's'
     auto r2 = proc.process('s');
-    assert(r2.forward);
-    assert(r2.data.size() == 2);
-    assert(r2.data[0] == 1);
-    assert(r2.data[1] == 's');
+    CHECK(r2.forward);
+    CHECK(r2.data.size() == 2);
+    CHECK(r2.data[0] == 1);
+    CHECK(r2.data[1] == 's');
 
     std::cout << "  PASS\n";
 }
@@ -63,13 +75,13 @@ void test_ctrl_a_ctrl_a() {
 
     // Send Ctrl+A
     auto r1 = proc.process(1);
-    assert(!r1.forward);
+    CHECK(!r1.forward);
 
     // Send Ctrl+A again
     auto r2 = proc.process(1);
-    assert(r2.forward);
-    assert(r2.data.size() == 1);
-    assert(r2.data[0] == 1);
+    CHECK(r2.forward);
+    CHECK(r2.data.size() == 1);
+    CHECK(r2.data[0] == 1);
 
     std::cout << "  PASS\n";
 }
@@ -80,9 +92,9 @@ void test_normal_key() {
 
     // Send 'x'
     auto r = proc.process('x');
-    assert(r.forward);
-    assert(r.data.size() == 1);
-    assert(r.data[0] == 'x');
+    CHECK(r.forward);
+    CHECK(r.data.size() == 1);
+    CHECK(r.data[0] == 'x');
 
     std::cout << "  PASS\n";
 }
@@ -93,18 +105,18 @@ void test_escape_sequence() {
 
     // Send ESC [
     auto r1 = proc.process(0x1b);
-    assert(!r1.forward);
+    CHECK(!r1.forward);
 
     auto r2 = proc.process('[');
-    assert(!r2.forward);
+    CHECK(!r2.forward);
 
     // Send 'A' (up arrow terminator)
     auto r3 = proc.process('A');
-    assert(r3.forward);
-    assert(r3.data.size() == 3);
-    assert(r3.data[0] == 0x1b);
-    assert(r3.data[1] == '[');
-    assert(r3.data[2] == 'A');
+    CHECK(r3.forward);
+    CHECK(r3.data.size() == 3);
+    CHECK(r3.data[0] == 0x1b);
+    CHECK(r3.data[1] == '[');
+    CHECK(r3.data[2] == 'A');
 
     std::cout << "  PASS\n";
 }
@@ -116,15 +128,15 @@ void test_sequence() {
     // Type "hello"
     for (char c : std::string("hello")) {
         auto r = proc.process(c);
-        assert(r.forward);
-        assert(r.data.size() == 1);
-        assert(r.data[0] == static_cast<uint8_t>(c));
+        CHECK(r.forward);
+        CHECK(r.data.size() == 1);
+        CHECK(r.data[0] == static_cast<uint8_t>(c));
     }
 
     // Then Ctrl+A + Space
     proc.process(1);
     auto r = proc.process(' ');
-    assert(r.toggle_mode);
+    CHECK(r.toggle_mode);
 
     std::cout << "  PASS\n";
 }
@@ -136,7 +148,7 @@ void test_compose_select_cycle() {
     // 1. 在中文模式下输入 "ni" 开始组词
     proc.process('n');
     auto r1 = proc.process('i');
-    assert(r1.forward);
+    CHECK(r1.forward);
 
     // 2. 按空格选中第一个候选词（模拟 select 操作后的状态重置）
     // 在真实的 App::on_keyboard_data 中，select() 后会调用 clear_composition()
@@ -144,11 +156,11 @@ void test_compose_select_cycle() {
 
     // 3. 继续输入新的拼音 "hao"
     auto r2 = proc.process('h');
-    assert(r2.forward);
+    CHECK(r2.forward);
     auto r3 = proc.process('a');
-    assert(r3.forward);
+    CHECK(r3.forward);
     auto r4 = proc.process('o');
-    assert(r4.forward);
+    CHECK(r4.forward);
 
     std::cout << "  PASS\n";
 }
@@ -160,21 +172,21 @@ void test_multiple_select_cycles() {
     // 第一次输入
     for (char c : std::string("ni")) {
         auto r = proc.process(c);
-        assert(r.forward);
+        CHECK(r.forward);
     }
     // 选中候选词（模拟状态重置）
 
     // 第二次输入
     for (char c : std::string("shi")) {
         auto r = proc.process(c);
-        assert(r.forward);
+        CHECK(r.forward);
     }
     // 选中候选词
 
     // 第三次输入
     for (char c : std::string("jie")) {
         auto r = proc.process(c);
-        assert(r.forward);
+        CHECK(r.forward);
     }
 
     std::cout << "  PASS\n";
@@ -193,6 +205,7 @@ int main() {
     test_compose_select_cycle();
     test_multiple_select_cycles();
 
-    std::cout << "\n=== All Tests Passed ===\n";
-    return 0;
+    std::cout << (failures == 0 ? "\n=== All Tests Passed ===\n"
+                                : "\n=== " + std::to_string(failures) + " CHECK(S) FAILED ===\n");
+    return failures == 0 ? 0 : 1;
 }

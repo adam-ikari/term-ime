@@ -9,7 +9,7 @@ title: 为什么是 term-ime
 
 SSH 进远程 Linux 服务器，想写句中文 commit、改个中文配置——发现没有输入法。fcitx / ibus 要桌面、要 D-Bus，纯 TTY 跑不起来。常见 workaround 是本地打好中文，再粘过去。
 
-term-ime 把 librime 拼音装进一个 PTY 虚拟终端：SSH 进来敲 `ti`，在该会话里直接打中文，候选栏画在终端最后一行，不依赖任何图形栈。
+term-ime 把 librime 拼音装进一个 PTY 虚拟终端：SSH 进来敲 `ti`，在该会话里直接打中文，候选栏画在终端最后一行（可配置到第一行），不依赖任何图形栈。
 
 ## 对比
 
@@ -26,7 +26,7 @@ term-ime 把 librime 拼音装进一个 PTY 虚拟终端：SSH 进来敲 `ti`，
 
 - SSH 登录的无桌面服务器、容器、单用户修复模式
 - WSL / 容器里调试中文路径、写中文日志
-- 信创国产服务器（麒麟 / UOS / 方德）无桌面终端
+- 信创国产服务器（麒麟 / UOS / 方德）无桌面终端（可源码编译运行，尚未正式适配验证，见[国产系统](/docs/domestic-os)）
 
 → [快速开始](/docs/quickstart)
 

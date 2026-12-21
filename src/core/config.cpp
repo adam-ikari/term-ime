@@ -68,20 +68,6 @@ std::vector<std::string> string_array_or(const json& j, const char* key, const s
 
 }  // namespace
 
-// LanguageConfig implementation
-json LanguageConfig::to_json() const {
-    return json{{"id", id}, {"name", name}, {"schema", schema}, {"enabled", enabled}};
-}
-
-LanguageConfig LanguageConfig::from_json(const json& j) {
-    LanguageConfig cfg;
-    cfg.id = string_or(j, "id", "", nullptr);
-    cfg.name = string_or(j, "name", "", nullptr);
-    cfg.schema = string_or(j, "schema", "", nullptr);
-    cfg.enabled = bool_or(j, "enabled", true, nullptr);
-    return cfg;
-}
-
 // AppConfig implementation
 std::vector<LanguageConfig> AppConfig::default_languages() {
     return {{"zh-Hans", "简体中文", "luna_pinyin_simp", true}};
@@ -133,6 +119,9 @@ AppConfig AppConfig::from_json(const json& j) {
     const std::string configured = string_or(j, "shell", "", ignored);
     cfg.shell = configured.empty() ? default_shell() : configured;
 
+    if (j.contains("languages") && !j["languages"].is_array()) {
+        note_ignored(ignored, "languages", j["languages"]);
+    }
     if (j.contains("languages") && j["languages"].is_array()) {
         for (const auto& lang : j["languages"]) {
             // id selects the language and schema selects the rime input method, so
@@ -165,6 +154,8 @@ AppConfig AppConfig::from_json(const json& j) {
     } else if (j.contains("page_size") && j["page_size"].is_number_integer()) {
         cap = j["page_size"].get<int>();
     }
+    if (j.contains("max_candidates") && !j["max_candidates"].is_number_integer())
+        note_ignored(ignored, "max_candidates", j["max_candidates"]);
     cfg.max_candidates = std::max(1, std::min(9, cap));
     if (j.contains("fuzzy_groups")) {
         cfg.fuzzy_groups = string_array_or(j, "fuzzy_groups", cfg.fuzzy_groups, ignored);
@@ -187,11 +178,12 @@ AppConfig AppConfig::from_json(const json& j) {
     }
 
     // Sanitize log_level to the legal set; anything else (unknown string or
-    // wrong type) -> "warn" without discarding the config.
-    cfg.log_level = "warn";
+    // wrong type) -> "info" without discarding the config.
+    cfg.log_level = "info";
     if (j.contains("log_level") && j["log_level"].is_string()) {
         const std::string lvl = j["log_level"].get<std::string>();
-        if (lvl == "debug" || lvl == "info" || lvl == "error") cfg.log_level = lvl;
+        if (lvl == "debug" || lvl == "info" || lvl == "warn" || lvl == "error")
+            cfg.log_level = lvl;
     }
     cfg.log_file = string_or(j, "log_file", "", ignored);
 
@@ -212,23 +204,48 @@ AppConfig AppConfig::from_json(const json& j) {
 }
 
 std::string AppConfig::default_path() {
-    // Try XDG_CONFIG_HOME first
+    // Try XDG_CONFIG_HOME first. An empty value means unset (the same check
+    // XDG_DATA_HOME gets in rime_engine.cpp) -- otherwise the path turns
+    // relative to the cwd.
     const char* xdg_config = getenv("XDG_CONFIG_HOME");
-    if (xdg_config) {
+    if (xdg_config && *xdg_config) {
         return fs::path(xdg_config) / "term-ime" / "config.json";
     }
     // Fallback to HOME/.config
     const char* home = getenv("HOME");
-    if (home) {
+    if (home && *home) {
         return fs::path(home) / ".config" / "term-ime" / "config.json";
     }
     return "config.json";
 }
 
+std::string AppConfig::cache_dir() {
+    // Same XDG rule as default_path, for the cache directory: an empty value
+    // means unset, otherwise the path turns relative to the cwd.
+    const char* xdg_cache = getenv("XDG_CACHE_HOME");
+    if (xdg_cache && *xdg_cache) {
+        return (fs::path(xdg_cache) / "term-ime").string();
+    }
+    const char* home = getenv("HOME");
+    if (home && *home) {
+        return (fs::path(home) / ".cache" / "term-ime").string();
+    }
+    return (fs::path("/tmp") / ".cache" / "term-ime").string();
+}
+
 AppConfig AppConfig::load(const std::string& path) {
     fs::path p(path);
 
-    if (!fs::exists(p)) {
+    // The non-throwing overload: a permission error on the config path must
+    // not escape into main() (which has no catch) as a filesystem_error.
+    std::error_code exists_ec;
+    if (!fs::exists(p, exists_ec)) {
+        if (exists_ec) {
+            AppConfig fallback = from_json(json::object());
+            fallback.load_notes.push_back("config " + path + " cannot be inspected: " + exists_ec.message() +
+                                          " -- running with defaults");
+            return fallback;
+        }
         spdlog::info("Config file not found: {}, using defaults", path);
         // Same route as a parsed file, so the defaults (including the $SHELL
         // lookup) cannot drift apart from a real config.

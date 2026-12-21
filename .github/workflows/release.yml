@@ -68,10 +68,13 @@ jobs:
           # 静态二进制内嵌多个第三方库，且 rime-data 含 LGPL-3.0 数据 ——
           # 重分发时必须随附版权声明与许可全文。
           cp LICENSE dist/term-ime/
+          cp NOTICE dist/term-ime/
+          cp THIRD-PARTY-LICENSES.md dist/term-ime/
           cp -r LICENSES dist/term-ime/
           cp README.md dist/term-ime/
-          tar -cJf term-ime-linux-${{ matrix.arch }}.tar.xz -C dist term-ime
-          sha256sum term-ime-linux-${{ matrix.arch }}.tar.xz > term-ime-linux-${{ matrix.arch }}.tar.xz.sha256
+          # Reproducible archive (fixed mtime/owner/sort) + sidecar; the same
+          # script is regression-tested by CTest `pack-release`.
+          ./tools/pack-release.sh ${{ matrix.arch }} dist .
 
       - uses: actions/upload-artifact@v4
         with:
@@ -84,13 +87,24 @@ jobs:
     # The gate that was missing: release.yml used to build, pack and publish
     # without running a single test, while install.sh points at
     # /releases/latest -- so "untested" and "shipped to everyone" were the same
-    # event. Runs the full suite the push workflow runs, once, on the same
-    # Ubuntu version the released binary is built on.
+    # event. Runs the full suite the push workflow runs, once per architecture,
+    # on the same Ubuntu version the released binary is built on.
     #
-    # Costs a second build (jobs cannot share object files), and it covers
-    # x86_64 only: the aarch64 artifact is still gated by build-linux's compile
-    # and zero-dynamic-deps checks, not by these tests.
-    runs-on: ubuntu-22.04
+    # Costs a second build per arch (jobs cannot share object files). Both
+    # architectures run ctest; e2e stays x86_64-only for now (it drives the
+    # real binary through a PTY and the aarch64 runner has not been validated
+    # for that yet -- ctest is the first gate, not the last).
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x86_64
+            runner: ubuntu-22.04
+            e2e: true
+          - arch: aarch64
+            runner: ubuntu-22.04-arm
+            e2e: false
+    runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -112,7 +126,16 @@ jobs:
       - name: Unit tests
         run: cd build && ctest --output-on-failure
 
+      - name: Runtime smoke test (aarch64)
+        # The ARM binary is shipped, so it must at least start, deploy the
+        # dictionary and convert one pinyin input before it goes out. ctest
+        # above never executes the binary itself.
+        if: matrix.arch == 'aarch64'
+        run: python3 tests/test_e2e.py
+
       - name: End-to-end tests
+        # PTY-driven; enabled only on the arch where the harness is validated.
+        if: matrix.e2e
         run: ./tools/run-e2e.sh
 
   release:

@@ -1,21 +1,11 @@
 #pragma once
 
+#include "ime/language_config.hpp"
 #include <string>
 #include <vector>
 #include <nlohmann/json.hpp>
 
 using json = nlohmann::json;
-
-// Language configuration for multi-language support
-struct LanguageConfig {
-    std::string id;       // Language identifier (zh-CN, ja, ko, etc.)
-    std::string name;     // Display name
-    std::string schema;   // librime schema id
-    bool enabled = true;  // Whether this language is enabled
-
-    json to_json() const;
-    static LanguageConfig from_json(const json& j);
-};
 
 struct AppConfig {
     // Shell settings. An absent or empty "shell" in config.json inherits the
@@ -56,7 +46,7 @@ struct AppConfig {
     std::string candidate_bar_position = "bottom";  // "bottom" or "top"
 
     // Logging, applied by main() once the config is read.
-    std::string log_level = "warn";  // "debug", "info", "warn", "error"
+    std::string log_level = "info";  // "debug", "info", "warn", "error"
     std::string log_file = "";       // empty = ~/.cache/term-ime/term-ime.log
 
     // Trouble seen while loading, carried out with the result instead of being
@@ -79,6 +69,11 @@ struct AppConfig {
 
     // Get default config path
     static std::string default_path();
+
+    // Directory the app writes its log into: XDG_CACHE_HOME/term-ime when
+    // set, else HOME/.cache/term-ime (the XDG rule default_path follows for
+    // config, applied to the cache dir).
+    static std::string cache_dir();
 
     // Shell used when the config leaves "shell" unset: $SHELL, else /bin/bash.
     static std::string default_shell();

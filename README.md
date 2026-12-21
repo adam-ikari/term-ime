@@ -23,7 +23,7 @@ SSH 进服务器，敲 `ti`，`Ctrl+A Space` 切中文，输 `nihao`：
 
 空格或 `1` 上屏 `你好`；候选栏按终端宽度自适应，窄终端不露半截词。
 
-→ 网站首页有 live 动画演示：https://adam-ikari.github.io/term-ime/
+→ 网站首页有 live 动画演示：https://adam-ikari.github.io/term-ime/；仓库内静态演示页（真实终端截图 + 5 分钟上手）：[`docs/demo/index.html`](docs/demo/index.html)
 
 ## 特性
 
@@ -97,8 +97,11 @@ ti
 |--------|------|
 | `Ctrl+A` `Space` | 切换中英文模式 |
 | `Ctrl+A` `S` | 打开/关闭设置面板 |
+| `Ctrl+A` `Ctrl+C` | 退出 term-ime |
+| `Ctrl+A` `Ctrl+A` | 输入字面的 `Ctrl+A`（其余 `Ctrl+A` 组合原样交给 shell） |
 | `1-9` | 选择候选词 |
 | `Space` | 选择第一个候选词（候选状态时） |
+| `Enter` | 提交当前候选（组合中）；无组合时照常发给 shell |
 | `Esc` | 取消输入 |
 | `,` `.` | 候选词上一组 / 下一组（屏幕外的候选按可见数量成组翻页） |
 | `←` `↑` `PgUp` | 候选词上一组（同 `,`） |
@@ -123,7 +126,7 @@ ti
     {"id": "zh-Hans", "name": "简体中文", "schema": "luna_pinyin_simp", "enabled": true}
   ],
   "active_language": "zh-Hans",
-  "log_level": "warn"
+  "log_level": "info"
 }
 ```
 
@@ -197,9 +200,10 @@ tests/
 └── test_ime_contract.cpp  # ImeEngine 公开契约测试
 ```
 
-端到端测试是 11 个 python 套件（`tests/test_*_e2e.py` 与 `tests/test_fuzzy_pinyin.py`
-等），跑真实二进制 + PTY + 一次性 HOME —— CI 跑的是这批，不是上面的 gtest。
-详见 [TESTING.md](TESTING.md)。分支与发布怎么走见 [BRANCHING.md](BRANCHING.md)。
+端到端测试是一批 python 套件（清单在 `tools/run-e2e.sh`，含 `tests/test_*_e2e.py`、
+`test_fuzzy_pinyin.py` 等），跑真实二进制 + PTY + 一次性 HOME —— CI 跑的是这批，
+不是上面的 gtest。详见 [TESTING.md](TESTING.md)。分支与发布怎么走见
+[BRANCHING.md](BRANCHING.md)。
 
 ## 开发
 
@@ -224,19 +228,26 @@ make build
 cd build && ctest --output-on-failure
 ```
 
+端到端（真实 PTY，发布前必跑）:
+
+```bash
+./tools/run-e2e.sh          # 全部套件；可给套件名跑子集
+```
+
 ### 测试覆盖
 
-- **UTF-8 测试**: ASCII/中文/Emoji 编解码
-- **配置测试**: 默认配置、JSON 序列化
-- **IME 状态测试**: 候选词结构、状态枚举
+- **UTF-8 测试**: ASCII/中文/Emoji 编解码、宽字符与字符串终止语义
+- **配置测试**: 默认配置、JSON 序列化、加载侧消毒
+- **IME 契约测试**: `ImeEngine` 公开接口（input/select/cancel/paging 等）
+- **确定性 fuzz**: Parser+Screen、InputProcessor、配置、Screen API、设置面板、候选栏布局
 
 ## CI/CD
 
 项目使用 GitHub Actions 自动构建和测试：
 
-- 每次 push 和 PR 自动触发
-- 构建并运行单元测试
-- 代码格式检查（clang-format）
+- PR 触发（2026-10-13 起 push 不再重复跑）；打 tag 走 release.yml，发布前有 tests 闸门
+- 构建并运行单元测试（x86_64 + aarch64 矩阵）与 e2e
+- 代码格式检查（clang-format，非阻塞）
 
 ## 功能列表
 
@@ -254,11 +265,12 @@ cd build && ctest --output-on-failure
 - [x] 进入/退出时清屏
 - [x] 单元测试框架
 - [x] CI/CD 自动构建
-- [x] SGR 16 色支持(前景/背景/加亮/反显)
+- [x] SGR 颜色(16/256/24bit 真彩，前景/背景/加亮/反显/斜体/下划线)
 - [x] ED/EL 擦除(清屏/清行)
-- [ ] 更多转义序列支持(如 SGR 自查询、OSC 透传)
-- [ ] 主题切换
+- [x] OSC/DA 查询透传给真实终端，CPR/DSR 由影子屏幕自答
+- [x] 滚动区(DECSTBM)、插入/删除行、备用屏往返
+- 主题切换：2026-09 放弃，不再排期（见 roadmap）
 
 ## 许可证
 
-本项目源码 MIT。发行版二进制静态链接多个第三方库，且随包拼音数据含 LGPL-3.0（`luna_pinyin.dict.yaml`、`essay.txt`、`opencc/emoji*`、`pinyin.yaml`、`luna_pinyin*.schema.yaml`）、Apache-2.0（`opencc/` 的 json 与 ocd2，OpenCC 派生）与 MIT（`thuocl.dict.yaml`，THUOCL 词表 + 本项目生成注音）文件 —— 许可全文与逐文件授权见随包 `LICENSES/`、`share/term-ime/rime-data/LICENSE` 与 `share/term-ime/rime-data/LICENSE-schemas.txt`，详见[许可与分发页](https://adam-ikari.github.io/term-ime/docs/license)。
+本项目源码 MIT。发行版二进制静态链接多个第三方库，且随包拼音数据含 LGPL-3.0（`luna_pinyin.dict.yaml`、`essay.txt`、`opencc/emoji*`、`pinyin.yaml`、`luna_pinyin*.schema.yaml`）、Apache-2.0（`opencc/` 的 json 与 ocd2，OpenCC 派生）与 MIT（`thuocl.dict.yaml`，THUOCL 词表 + 本项目生成注音）文件 —— 许可全文与逐文件授权见随包 `LICENSES/`、`share/term-ime/rime-data/LICENSE` 与 `share/term-ime/rime-data/LICENSE-schemas.txt`，详见[许可与分发页](https://adam-ikari.github.io/term-ime/docs/license)。 商业化就绪的分区清单（核心引擎 / TUI 组件 / 词库三类，逐项可商用判定，copyleft 数据的隔离与替换建议）见 [`docs/licensing/INVENTORY.md`](docs/licensing/INVENTORY.md)。

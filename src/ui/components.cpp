@@ -40,11 +40,6 @@ std::string u32_to_utf8(const std::u32string& s) {
     return result;
 }
 
-// Single mode color (no per-language switching).
-FtxuiColor GetModeColor(const std::string& /*mode*/) {
-    return color::kMode;
-}
-
 }  // namespace
 
 // ============================================================================
@@ -109,29 +104,6 @@ Element CandidateItem(const CandidateItemProps& props) {
 }
 
 // ============================================================================
-// CandidateBar
-// ============================================================================
-
-Element CandidateBar(const CandidateBarProps& props) {
-    Elements items;
-
-    // Mode indicator
-    bool is_chinese = props.mode.find("拼") != std::string::npos;
-    items.push_back(ModeIndicator({.mode = props.mode, .is_chinese = is_chinese}));
-
-    // Pinyin buffer - bright blue, no underline
-    items.push_back(Text(" " + props.buffer + " ") | TextColor(color::kPinyin));
-
-    // Candidates
-    for (size_t i = 0; i < props.candidates.size() && i < 9; ++i) {
-        items.push_back(CandidateItem(
-            {.index = static_cast<int>(i + 1), .text = props.candidates[i].text, .selected = (i == props.selected)}));
-    }
-
-    return HBox(std::move(items)) | BgColor(color::kBarBg) | Height(1);
-}
-
-// ============================================================================
 // EmptyBar
 // ============================================================================
 
@@ -141,7 +113,9 @@ Element EmptyBar(const EmptyBarProps& props) {
     Elements items;
 
     // Mode indicator
-    items.push_back(ModeIndicator({.mode = props.mode, .is_chinese = is_chinese}));
+    if (props.show_mode_indicator) {
+        items.push_back(ModeIndicator({.mode = props.mode, .is_chinese = is_chinese}));
+    }
 
     // Filler
     items.push_back(Filler());
@@ -150,19 +124,6 @@ Element EmptyBar(const EmptyBarProps& props) {
     items.push_back(HintsBar());
 
     return HBox(std::move(items)) | BgColor(color::kBarBg) | Height(1);
-}
-
-// ============================================================================
-// StatusBar
-// ============================================================================
-
-Element StatusBar(const StatusBarProps& props) {
-    Elements items;
-
-    // Language and mode
-    items.push_back(Text(" [" + props.lang_name + " " + props.mode + "]") | Bold());
-
-    return HBox(std::move(items)) | TextColor(GetModeColor(props.mode));
 }
 
 // ============================================================================
@@ -182,16 +143,18 @@ Element HintsBar() {
 // MainBar
 // ============================================================================
 
-// Fixed part of the bar: " [mode] " (1+1+w+1+1) + " buffer " (1+w+1).
-// Item overhead: " N." + " " — use the widest (selected) form for every item so
-// moving the selection can never invalidate the budget.
-static int bar_fixed_width(const std::string& mode, const std::string& buffer) {
-    return 4 + utf8::string_width(mode) + 2 + utf8::string_width(buffer);
+// Fixed part of the bar: " [mode] " (1+1+w+1+1, only when shown) + " buffer "
+// (1+w+1).
+static int bar_fixed_width(const std::string& mode, const std::string& buffer, bool show_mode_indicator) {
+    return (show_mode_indicator ? 4 + utf8::string_width(mode) : 0) + 2 + utf8::string_width(buffer);
 }
-static constexpr int kBarItemOverhead = 6;  // " [N." + "] "
+// CandidateItem draws " N.text " in both states (the selected one only adds a
+// background color), so the overhead is the same 4 columns for every item.
+static constexpr int kBarItemOverhead = 4;
 
 CandidateBarFit FitCandidateBar(int term_width, const std::string& mode, const std::string& buffer,
-                                const std::vector<Candidate>& candidates, int max_items) {
+                                const std::vector<Candidate>& candidates, int max_items,
+                                bool show_mode_indicator) {
     CandidateBarFit fit;
     if (term_width <= 0)
         term_width = 80;
@@ -200,7 +163,7 @@ CandidateBarFit FitCandidateBar(int term_width, const std::string& mode, const s
     if (max_items < 1)
         max_items = 1;
 
-    const int fixed = bar_fixed_width(mode, buffer);
+    const int fixed = bar_fixed_width(mode, buffer, show_mode_indicator);
     const int limit = std::min(static_cast<int>(candidates.size()), max_items);
     if (limit <= 0) {
         fit.count = 0;
@@ -248,7 +211,7 @@ int page_hint_width() {
 Element MainBar(const MainBarProps& props) {
     // 即使没有候选词，也要显示拼音（buffer 可能非空）
     if (props.candidates.empty() && props.buffer.empty()) {
-        return EmptyBar({.mode = props.mode});
+        return EmptyBar({.mode = props.mode, .show_mode_indicator = props.show_mode_indicator});
     }
 
     int term_w = props.term_width;
@@ -265,38 +228,11 @@ Element MainBar(const MainBarProps& props) {
     const std::string hint_after = page_hint_next_text(props.page_next);
     const int hint_w = utf8::string_width(hint_before) + utf8::string_width(hint_after);
 
-    // ---- Width calculation helpers ----
-
-    // Fixed elements widths (don't shrink)
-    // ModeIndicator: " [中文] " → space + [ + mode + ] + space
-    std::string mode_text = props.mode;
-    int mode_w = 1 /*空格*/ + 1 /*[*/ + utf8::string_width(mode_text) + 1 /*]*/ + 1 /*空格*/;
-
-    // Pinyin: " " + buffer + " " (no label, blue)
-    int pinyin_w = 1 /*前空格*/ + utf8::string_width(props.buffer) + 1 /*后空格*/;
-
-    // Total fixed width (filler takes remaining, so we don't add filler width)
-    int fixed_w = mode_w + pinyin_w;
-
-    // Candidate item width: " N.text " or " [N.text] "
-    auto candidate_width = [](const std::u32string& text, bool selected) -> int {
-        // " N." = 1+1+1 = 3 (space + digit + dot)
-        // text width = utf8 width of the string
-        // " " (normal) = 1,  " [] " (selected) = 1+1+1 = 3
-        std::string text_utf8;
-        for (char32_t c : text) {
-            if (c != 0)
-                text_utf8 += utf8::encode(c);
-        }
-        int text_w = utf8::string_width(text_utf8);
-        return 3 + text_w + (selected ? 3 : 1);
-    };
-
     // ---- Determine how many candidates fit ----
     // Shared with App::render_candidates_bar() so the drawn set and the
     // digit-selectable set are always the same set.
-    ui::CandidateBarFit fit =
-        FitCandidateBar(std::max(1, term_w - hint_w), props.mode, props.buffer, props.candidates, props.max_items);
+    ui::CandidateBarFit fit = FitCandidateBar(std::max(1, term_w - hint_w), props.mode, props.buffer,
+                                              props.candidates, props.max_items, props.show_mode_indicator);
     size_t display_count = static_cast<size_t>(fit.count);
 
     // ---- Build items ----
@@ -304,7 +240,9 @@ Element MainBar(const MainBarProps& props) {
 
     // Mode indicator
     bool is_chinese = props.mode.find("拼") != std::string::npos;
-    items.push_back(ModeIndicator({.mode = props.mode, .is_chinese = is_chinese}));
+    if (props.show_mode_indicator) {
+        items.push_back(ModeIndicator({.mode = props.mode, .is_chinese = is_chinese}));
+    }
 
     // Pinyin buffer - bright blue, no underline
     items.push_back(Text(" " + props.buffer + " ") | TextColor(color::kPinyin));

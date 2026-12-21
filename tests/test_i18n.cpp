@@ -166,9 +166,10 @@ namespace {
 constexpr int kMaxDescriptionWidth = 52;
 
 const std::vector<const char*> kDescriptionKeys = {
-    "settings.ui_language.desc", "settings.max_candidates.desc", "settings.fuzzy.zh_z.desc",
-    "settings.fuzzy.n_l.desc",   "settings.fuzzy.r.desc",        "settings.fuzzy.hu_f.desc",
-    "settings.fuzzy.nose.desc",  "settings.close.desc",
+    "settings.ui_language.desc",    "settings.input_language.desc", "settings.max_candidates.desc",
+    "settings.mode_indicator.desc", "settings.bar_position.desc",   "settings.fuzzy.zh_z.desc",
+    "settings.fuzzy.n_l.desc",      "settings.fuzzy.r.desc",        "settings.fuzzy.hu_f.desc",
+    "settings.fuzzy.nose.desc",     "settings.close.desc",
 };
 }  // namespace
 
@@ -205,4 +206,53 @@ TEST_F(I18nTest, FuzzyRowsAreShortUnderTheGroupHeader) {
     EXPECT_EQ(I18n::get("settings.fuzzy.zh_z"), "zh⇄z");
     EXPECT_EQ(I18n::get("settings.fuzzy.nose"), "an⇄ang");
     EXPECT_EQ(I18n::get("settings.fuzzy.nose.desc"), "Treats -n and -ng alike");
+}
+
+// ==========================================================================
+// Language parsing and the loader's failure paths
+// ==========================================================================
+
+TEST_F(I18nTest, ParseLangMapsKnownCodesAndDefaultsToEnglish) {
+    EXPECT_EQ(I18n::parse_lang("zh-CN"), I18n::Lang::ZH_CN);
+    EXPECT_EQ(I18n::parse_lang("zh-Hans"), I18n::Lang::ZH_CN);
+    EXPECT_EQ(I18n::parse_lang("en"), I18n::Lang::EN);
+    EXPECT_EQ(I18n::parse_lang("zh-TW"), I18n::Lang::EN);  // not a supported code
+    EXPECT_EQ(I18n::parse_lang(""), I18n::Lang::EN);
+    EXPECT_EQ(I18n::lang_code(I18n::Lang::ZH_CN), "zh-CN");
+    EXPECT_EQ(I18n::lang_code(I18n::Lang::EN), "en");
+}
+
+TEST_F(I18nTest, AvailableLanguagesListsBoth) {
+    const auto langs = I18n::available_languages();
+    ASSERT_EQ(langs.size(), 2u);
+    EXPECT_EQ(langs[0].first, I18n::Lang::EN);
+    EXPECT_EQ(langs[1].first, I18n::Lang::ZH_CN);
+}
+
+TEST_F(I18nTest, MalformedTranslationFileFallsBackToBuiltins) {
+    namespace fs = std::filesystem;
+    const fs::path dir = fs::temp_directory_path() / "term-ime-i18n-bad";
+    fs::remove_all(dir);
+    fs::create_directories(dir);
+    // Leave a distinctive value in the static table first: without the
+    // fallback, a broken file would silently keep the previous language's map.
+    std::ofstream(dir / "zh-CN.json") << R"({"settings.title": "PARTIAL"})";
+    I18n::init(I18n::Lang::ZH_CN, dir.string());
+    ASSERT_EQ(I18n::get("settings.title"), "PARTIAL");
+    std::ofstream(dir / "zh-CN.json") << "{ this is not json";
+    I18n::init(I18n::Lang::ZH_CN, dir.string());
+    EXPECT_EQ(I18n::get("settings.title"), "设置");
+    fs::remove_all(dir);
+}
+
+TEST_F(I18nTest, NonStringEntriesAreIgnoredAndStringsApplied) {
+    namespace fs = std::filesystem;
+    const fs::path dir = fs::temp_directory_path() / "term-ime-i18n-mixed";
+    fs::remove_all(dir);
+    fs::create_directories(dir);
+    std::ofstream(dir / "zh-CN.json") << R"({"settings.title": "OVER", "settings.close": 42})";
+    I18n::init(I18n::Lang::ZH_CN, dir.string());
+    EXPECT_EQ(I18n::get("settings.title"), "OVER");
+    EXPECT_EQ(I18n::get("settings.close"), "关闭");  // the wrong type never replaces the built-in
+    fs::remove_all(dir);
 }

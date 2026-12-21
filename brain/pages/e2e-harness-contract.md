@@ -5,7 +5,7 @@ category: concept
 status: active
 tags: [testing, pty, harness]
 created: "2026-09-15T03:17:45"
-updated: "2026-10-13T02:39:49"
+updated: "2026-12-20T06:47:01"
 ---
 
 <!-- compiled_truth -->
@@ -438,4 +438,94 @@ EIO（不是空 EOF），即 term-ime 死在打开设置面板的过程中。旧
   kind: decision
   summary: "代码引用里的 [[ -z ... ]] 改写为 [ -z ... ]：lint-links 把成对尖括号当 wiki-link，误报 broken link（行为等价，仅为让 lint 干净）"
   source: "2026-10-13 lint 误报修复"
+  affects: [e2e-harness-contract]
+
+- time: 2026-12-16T06:07:16
+  kind: evidence
+  summary: "fuzz 驱动补上存活探针与关停检查: sleep-600 stand-in 现在报 hung; 正常二进制 4 探针+6 随机轮干净"
+  source: 2026-12-16
+  affects: [e2e-harness-contract]
+
+- time: 2026-12-16T06:47:37
+  kind: evidence
+  summary: "fuzz 驱动新增 3 个带期望输出的断言探针(Enter 提交/[7 不丢/转义不拆散); 用修复前父提交重建二进制做变异验证, 每个探针都被对应缺陷打红"
+  source: 2026-12-16 d1463e8
+  affects: [e2e-harness-contract]
+
+- time: 2026-12-16T07:33:35
+  kind: evidence
+  summary: "fuzz 断言探针 5 条: query-in-panel 与 paste-order 加入; CPR 探针在两个前序父提交上失败, 粘贴探针用输入变异证明可失败(短粘贴达不到旧的重排条件)"
+  source: 2026-12-16 ccd3914
+  affects: [e2e-harness-contract]
+
+- time: 2026-12-16T08:04:57
+  kind: evidence
+  summary: "fuzz 断言探针 7 条: 数字越过候选页与 resize 保留组合加入; 两者都在 dc053d6^ 旧二进制上失败, 因历史中段不可构建而无法按单提交定位"
+  source: 2026-12-16 a61d263
+  affects: [e2e-harness-contract]
+
+- time: 2026-12-16T08:10:12
+  kind: evidence
+  summary: "TESTING.md 单元测试表按 --gtest_list_tests 校正 133->154; aarch64 交叉验证本机不可行(无 aarch64 gcc, 只有 binutils)"
+  source: 2026-12-16 15b2764
+  affects: [e2e-harness-contract]
+
+- time: 2026-12-17T16:59:55
+  kind: evidence
+  summary: "测试不要拿进程环境当可用 fd：STDERR_FILENO 在输出重定向到文件时是普通文件，epoll 拒绝（uv_poll_start 返回 EPERM），EventLoopWatchTest 因此随调用方式红/绿。改用管道，并把普通文件断言为拒绝（1e4061a）"
+  source: 1e4061a
+  affects: [e2e-harness-contract]
+
+- time: 2026-12-18T18:17:27
+  kind: evidence
+  summary: "2026-12-18 负载复现尝试：test_settings_panel_e2e 在 6 核 yes 负载下连跑 50 次，2 次失败，都是 Startup 的 [EN] 轮询 30s 超时（之后面板仍能打开），不是 2026-10-12 那次「子进程在开面板时死亡」的形状。真实 flake 仍未复现；30s 启动门在重负载下会先耗尽。"
+  source: "本次巡检：/tmp/repro_panel_flake.sh"
+  affects: [e2e-harness-contract]
+
+- time: 2026-12-18T22:20:41
+  kind: evidence
+  summary: "2026-12-18：fuzz_drive 长跑 50 轮 × 80 步（seed 4242）+ 5 个定向探针 + 9 个 EXPECT_CASES 全部干净，含每步存活探针与关停检查。结论同前：只证明没崩、没卡、能干净退出，不证明输出正确。"
+  source: "本次巡检：python3 tests/fuzz_drive.py 50 80 4242"
+  affects: [e2e-harness-contract]
+
+- time: 2026-12-18T23:38:55
+  kind: evidence
+  summary: "2026-12-18：新增 tests/test_outer_terminal_tmux.py（手动，需要 tmux）。裸 PTY 只能断言 term-ime 发出的字节，tmux 是真正的 VT 解释器，所以这里断言 capture-pane 的渲染结果：底栏下 seq 1 40 滚动后栏仍在最后一行；顶栏时子进程 CUP 1;1 落在终端第 2 行、栏占第 1 行；子进程 ?1049h/l 不夺走外层，退出后主屏标记被重画。10/10 PASS；变异验证：关掉顶栏 origin mode 后顶栏两条失败（8/10），还原后恢复 10/10。"
+  source: "本次巡检：tmux 外层终端验证"
+  affects: [e2e-harness-contract]
+
+- time: 2026-12-18T23:46:37
+  kind: evidence
+  summary: "2026-12-18：tmux 外层验证扩到 14 项：设置面板在真实外层的开/关（Esc 后提示符回来）与 resize（外层改 40x20 后栏跟到新末行、shell 区在其上）。14/14 PASS。"
+  source: "本次巡检：test_outer_terminal_tmux.py"
+  affects: [e2e-harness-contract]
+
+- time: 2026-12-19T16:36:12
+  kind: evidence
+  summary: "2026-12-19：测试语料审计。模式扫描（EXPECT_EQ(x,x)、EXPECT_TRUE(true)、assert True、空循环）未发现同义反复断言；快速套件（排除 ImeEngineContract）在 --gtest_shuffle --gtest_repeat=3 下每轮 205 项全过，未暴露测试间顺序依赖。"
+  source: "本次巡检：gtest shuffle + 模式扫描"
+  affects: [e2e-harness-contract]
+
+- time: 2026-12-20T03:10:18
+  kind: evidence
+  summary: "settings panel e2e 压力复现尝试：串行 10 次 + 8 路并发 24 次全部通过，本机在任何负载下都不复现该 flake；失败时的日志尾部、config 与 rime 用户目录已改为自动打进 job 输出（fd3f9b3），下次 runner 上复发会自带证据。"
+  source: "2026-12-20 巡检"
+  affects: [e2e-harness-contract]
+
+- time: 2026-12-20T03:39:52
+  kind: evidence
+  summary: "ASan+UBSan 下 14 套 python e2e 全过（TERM_IME_E2E_TIMEOUT_SCALE=3、detect_leaks=0、abort_on_error=1）：0 failed，无 sanitizer 报告。此前记录的「部分套件在 ASan 下会超时」在超时倍率下不复现，ASan e2e 可作为整套巡检而不是只看单个交互。"
+  source: "2026-12-20 巡检"
+  affects: [e2e-harness-contract]
+
+- time: 2026-12-20T06:26:25
+  kind: evidence
+  summary: "ASan 下跑 monkey（fuzz_drive，15 轮）：前 3 轮在 step 0 报 no repaint，同 seed（8431-8433）在 Release 全过；把探针超时从 3s 提到 15s 仍报。判断是 ASan 下启动/部署慢过探针窗口，不是 hang。ASan 的 monkey 结果只用来找崩溃/内存错误，no repaint 必须回 Release 复核。"
+  source: "2026-12-20 巡检"
+  affects: [e2e-harness-contract]
+
+- time: 2026-12-20T06:47:01
+  kind: evidence
+  summary: "ASan+UBSan 下 20 轮随机 monkey（20×40 动作，预热共享 HOME）全部 clean，无 sanitizer 报告。这是 FUZZ_REUSE_HOME 修好启动部署慢的问题之后第一次有意义的 ASan monkey 长跑；此前同条件下的 no repaint 全是噪声。"
+  source: "2026-12-20 巡检"
   affects: [e2e-harness-contract]

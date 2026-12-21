@@ -51,9 +51,6 @@ class App {
     // Get TTY fd for event loop
     int tty_fd() const;
 
-    // Get current language
-    const LanguageConfig& current_language() const;
-
     // Switch language
     bool switch_language(const std::string& lang_id);
 
@@ -66,10 +63,11 @@ class App {
     // Toggle settings panel
     void toggle_settings();
 
-    // Check if settings panel is visible
-    bool is_settings_visible() const;
-
    private:
+    // Outcome of a Ctrl+A chord (Ctrl+A S settings, Ctrl+A Ctrl+C quit).
+    enum class ChordResult { Ignored, Handled, Quit };
+    ChordResult handle_app_chord(char second_key);
+
     Renderer renderer_;
     Pty pty_;
     std::unique_ptr<Screen> screen_;
@@ -78,7 +76,6 @@ class App {
     LanguageManager language_manager_;
     InputProcessor input_processor_;
     AppConfig config_;
-    size_t selected_candidate_ = 0;
     bool initialized_ = false;
     bool need_render_ = false;
     ui::SettingsState settings_state_;  // Settings panel state
@@ -105,6 +102,8 @@ class App {
     // The single way bytes reach the child: append to the batch being assembled.
     // Order is preserved by the append itself; flush_tx_batch() writes it out.
     void queue_for_shell(const std::vector<uint8_t>& bytes);
+    // Drains Parser replies (CPR/DSR) into the child's pty, immediately.
+    void answer_parser_queries();
     void flush_tx_batch();
     void write_to_pty(const std::vector<uint8_t>& bytes);
     void on_language_change(const LanguageConfig& lang);

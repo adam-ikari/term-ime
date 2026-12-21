@@ -9,7 +9,10 @@
 #include <chrono>
 #include <cstdint>
 #include <algorithm>
+#include <regex>
+#include <string>
 #include <thread>
+#include <utility>
 #include <vector>
 
 // The overflow path in Pty::write() is the one place where user input can
@@ -175,4 +178,41 @@ TEST(PtyOverflowTest, DrainedChildGetsEverythingInOrder) {
 
     ASSERT_GE(got.size(), data.size()) << "only " << got.size() << " of " << data.size() << " bytes arrived";
     EXPECT_EQ(common_prefix(got, data), data.size()) << "live-child delivery corrupted the stream";
+}
+
+TEST(PtyOverflowTest, ResizeClampsOutOfRangeGeometry) {
+    // resize() range-checks before handing anything to the kernel: winsize's
+    // fields are unsigned short, so a negative or oversized value would wrap
+    // (a 0-row terminal would be told 65535 rows) rather than fail. The child
+    // must see the clamped geometry, not the wrapped one.
+    Pty pty;
+    ASSERT_TRUE(pty.spawn("/bin/sh"));
+    make_slave_raw(pty);
+
+    // Ask the child's own terminal what it believes its size is. With the
+    // slave raw there is no echo and no canonical buffering, so the stream is
+    // exactly stty's answer followed by the marker line -- but the shell prompt
+    // may contain digits, so match the "rows cols" line that comes right
+    // before the marker, not merely the first numbers seen. Plain `stty size`
+    // (`-g` asks for a style string, not a size).
+    auto child_size = [&](int attempt) {
+        const std::string marker = "MARK" + std::to_string(attempt);
+        const std::string cmd = "stty size; echo " + marker + "\n";
+        pty.write(std::vector<uint8_t>(cmd.begin(), cmd.end()));
+        const std::vector<uint8_t> out = drain(pty, 200);
+        const std::string text(out.begin(), out.end());
+        std::smatch m;
+        if (std::regex_search(text, m, std::regex(R"((\d+) (\d+)\r?\n)" + marker)))
+            return std::pair<int, int>{std::stoi(m[1]), std::stoi(m[2])};
+        return std::pair<int, int>{-1, -1};
+    };
+
+    pty.resize(40, 120);
+    EXPECT_EQ(child_size(1), std::make_pair(40, 120));
+
+    pty.resize(-5, 0);  // both below 1 -> 1, not 65531 / 0
+    EXPECT_EQ(child_size(2), std::make_pair(1, 1));
+
+    pty.resize(70000, 70000);  // above winsize's 65535 -> 65535
+    EXPECT_EQ(child_size(3), std::make_pair(65535, 65535));
 }

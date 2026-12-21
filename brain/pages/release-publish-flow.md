@@ -5,7 +5,7 @@ category: concept
 status: active
 tags: [release, ci]
 created: "2026-09-29T00:41:51"
-updated: "2026-11-10T08:08:30"
+updated: "2026-12-21T03:30:57"
 ---
 
 <!-- compiled_truth -->
@@ -16,11 +16,11 @@ updated: "2026-11-10T08:08:30"
 ## 顺序
 
 1. 改动经 **PR 合并**进 `master`（2026-10-13 起 master/release/pre-release 锁直推，见 [[branch-release-governance]]）。发布收尾项可先落在 `release` 分支再 PR 回 master；RC 走 `pre-release` 分支打 `vX.Y.Z-rc.N`。
-2. `git tag -a vX.Y.Z` 并推 tag → `release.yml` 在 x86_64 + aarch64 两个 runner 上构建全静态二进制，产出 `term-ime-linux-<arch>.tar.gz` 与 `.sha256` sidecar，连同 `website/static/install.sh` 一起发成 GitHub Release（`generate_release_notes: true`）。**tag 含 `-` 自动标 prerelease**（不顶掉 releases/latest，install.sh 取的正是 latest）。到此发布完成，无后续步骤。
+2. `git tag -a vX.Y.Z` 并推 tag → `release.yml` 在 x86_64 + aarch64 两个 runner 上构建全静态二进制，产出 `term-ime-linux-<arch>.tar.xz` 与 `.sha256` sidecar，连同 `website/static/install.sh` 一起发成 GitHub Release（`generate_release_notes: true`）。**tag 含 `-` 自动标 prerelease**（不顶掉 releases/latest，install.sh 取的正是 latest）。到此发布完成，无后续步骤。
 
 ## 摘要从哪来
 
-`gh release view vX.Y.Z --json assets` 的 `digest` 与 release.yml 自己 `sha256sum` 出来的 `.tar.gz.sha256` sidecar 应当逐字相同；两个来源对上一次，再独立 `curl` 下载 tar 复算一次 sha256（v1.1.3 三步全对上）。只信 sidecar 或只信 API 都不够：前者证明构建自洽，后者证明 URL 真的在发那个字节。
+`gh release view vX.Y.Z --json assets` 的 `digest` 与 release.yml 自己 `sha256sum` 出来的 `.tar.xz.sha256` sidecar 应当逐字相同；两个来源对上一次，再独立 `curl` 下载 tar 复算一次 sha256（v1.1.3 三步全对上）。只信 sidecar 或只信 API 都不够：前者证明构建自洽，后者证明 URL 真的在发那个字节。
 
 ## 网站
 
@@ -28,7 +28,7 @@ updated: "2026-11-10T08:08:30"
 
 ## 发布前该跑而 CI 不跑的
 
-**CI 自 2026-10-13 起仅 PR 触发**（push master 不再跑测试）：合并前的 PR run 是那次改动的 CI 证据。发布门另有两道 —— `release.yml` 的 tests 闸门（2026-10-12 起，`611f486`）在干净环境跑 `ctest` + 全部 e2e（11 套），绿了 `release` job 才发包；本地预跑仍保留（双保险）：`ctest` + `./tools/run-e2e.sh`（见 `e2e-harness-contract`；本机 load 高的时候启动就绪门会超时，那是测量假象，不是缺陷）。
+**CI 自 2026-10-13 起仅 PR 触发**（push master 不再跑测试）：合并前的 PR run 是那次改动的 CI 证据。发布门另有两道 —— `release.yml` 的 tests 闸门（2026-10-12 起，`611f486`）在干净环境跑 `ctest` + 全部 e2e，绿了 `release` job 才发包；本地预跑仍保留（双保险）：`ctest` + `./tools/run-e2e.sh`（见 `e2e-harness-contract`；本机 load 高的时候启动就绪门会超时，那是测量假象，不是缺陷）。
 
 **e2e 套件失败会自动重试一次**（2026-10-13 起，`run-e2e.sh`）：重试才过打印 `FLAKY` 不静默、退出 0；连挂两次非零退出 —— 下面这条判据的自动化形态。
 
@@ -131,4 +131,58 @@ updated: "2026-11-10T08:08:30"
   kind: evidence
   summary: "v1.2.1 发布：tarball 换 xz 上线（latest=v1.2.1，非 prerelease）。下载 6.3→4.8MB(−23%，实测 x86_64 4778584B)。注意：tag 推送触发的 release.yml run 三个依赖 job（build-linux x2 + tests）全绿，但 GitHub 未调度 release job，run 判 failure 且无法 rerun（fix 应为一次性调度故障，workflow 结构与两次成功的 v1.2.0/v1.1.9 逐字节一致，仅 files: glob 从 .tar.gz 改 .tar.xz）。手动兜底：gh run download 取双 arch 产物→sha256 自洽→解包跑通（非公经济等候选完好）→gh release create + upload 分步建 release（一次性 create 带全资产会撞 uploads.github.com 408 超时，应按资产逐个 upload）。"
   source: "2026-11-10 v1.2.1 发布"
+  affects: [release-publish-flow]
+
+- time: 2026-12-18T23:25:13
+  kind: decision
+  summary: Rewrote compiled_truth to the new best understanding
+  source: brain update-truth
+  affects: [release-publish-flow]
+
+- time: 2026-12-19T18:24:44
+  kind: evidence
+  summary: "2026-12-19：本机复现 tarball 用户路径。按 release.yml 打包（bin/ti + term-ime 别名 + rime-data + translations + LICENSE/LICENSES），起本地 HTTP，install.sh 校验 sha256 后装到临时前缀；装好的 bin/ti 在 PTY 里启动、部署词库、nihao 出「你好」、quit chord 退出 0。CI 的 install-test 只做静态断言，这次运行了二进制。"
+  source: "本次巡检：/tmp/opencode/verify_tarball.sh"
+  affects: [release-publish-flow]
+
+- time: 2026-12-20T03:05:20
+  kind: decision
+  summary: "正文的发布产物扩展名对齐现状：v1.2.1 起 tarball 是 .tar.xz，正文仍写 .tar.gz"
+  source: "2026-12-20 巡检：release.yml 实际产出 .tar.xz"
+  affects: [release-publish-flow]
+
+- time: 2026-12-20T05:25:11
+  kind: evidence
+  summary: "v1.3.0 的静态 release 演练：干净树（git archive v1.3.0 + submodule pin）+ release.yml 同款参数（Release、BUILD_SHARED_LIBS=OFF、-static -static-libgcc -static-libstdc++）构建成功，file/ldd 均为完全静态（not a dynamic executable），ctest 226/226（79.8s）。本机是 Ubuntu 22.04 + GCC 11.4，与 CI runner 同基座，所以这个演练对 tag 出包有代表性。构建目录已删。"
+  source: "2026-12-20 巡检"
+  affects: [release-publish-flow]
+
+- time: 2026-12-20T05:44:06
+  kind: evidence
+  summary: "v1.3.0 静态产物的完整 e2e 演练：同一干净树 + release 参数（完全静态）下 ctest 226/226（81.2s）与 run-e2e.sh 全部套件 0 failed。此前静态演练只跑过 ctest；这次把 release.yml tests 闸门的 e2e 部分也在本地预演了。构建目录已删。"
+  source: "2026-12-20 巡检"
+  affects: [release-publish-flow]
+
+- time: 2026-12-20T20:40:21
+  kind: note
+  summary: "2026-12-20：v1.3.1 tag 已 push，但 GitHub Actions 对整个仓库 startup_failure（tag push、workflow_dispatch、最小探针 workflow、master 上的 Deploy Website 全部如此）。原因从 run 网页的 annotation 才看到：「Please verify your email address to run GitHub Actions workflows. https://github.com/settings/emails」——账号邮箱未验证，不是 workflow 文件或仓库设置问题（API 只给 startup_failure，不给这条消息）。处理：账号所有者在 settings/emails 验证邮箱后，重新 dispatch Release 或重跑该 run。"
+  source: "2026-12-20 发布"
+  affects: [release-publish-flow]
+
+- time: 2026-12-21T01:27:00
+  kind: evidence
+  summary: "二进制跨目录可复现性实验（12-21，未落地）：同一 v1.3.1 源在两个目录构建的 term-ime 不同，因为 154 条 __FILE__ 绝对路径被嵌入。给主工程与四个单独配置的 vendored deps 加 -ffile-prefix-map 后，残留只剩 3 条：RIME_BUNDLED_DATA_DIR、opencc 的 data 路径、一个带路径片段的 opencc 符号——它们来自 -D 宏值而不是源路径，prefix-map 管不到。要做到完全可复现需要把这些数据路径改成运行时相对解析，代价大，故未提交任何改动。"
+  source: "2026-12-21 巡检"
+  affects: [release-publish-flow]
+
+- time: 2026-12-21T02:32:00
+  kind: note
+  summary: "12-21：重新 dispatch 的 Release run（50658048760）先 queued 约 10 分钟，最终仍以 startup_failure 结束（jobs=0）——账号 Actions 未恢复。可选兜底：本地构建双 arch 静态包后 gh release create 手动发布（v1.2.1 时 brain 记过类似兜底流程）；但 aarch64 包会是 clang 交叉构建产物，不是 ARM runner 原生构建，且 release notes 要手写，需 quadra 决定是否接受。"
+  source: "2026-12-21 发布"
+  affects: [release-publish-flow]
+
+- time: 2026-12-21T03:30:57
+  kind: evidence
+  summary: "12-21 v1.3.1 手动发布完成（quadra 批准兜底）：x86_64 原生构建 + aarch64 clang 交叉构建，assets 已上传。x86_64 sha256 21e88818…（4,780,128B）、aarch64 sha256 85dfefc1…（4,551,140B），GitHub 资产 digest 与本地 sidecar 一致。发布后发现 sidecar 带 out/ 前缀导致 install.sh 校验失败，已修（a1f2a97）并重传 sidecar，用站点安装器实装成功。Actions 恢复后补原生构建的重发布。"
+  source: "2026-12-21 发布"
   affects: [release-publish-flow]

@@ -12,6 +12,8 @@ const sidebars: SidebarsConfig = {
     'alternatives',
     'changelog',
     'license',
+    'commercial',
+    'domestic-os',
   ],
 };
 

@@ -50,12 +50,19 @@ def read_all(fd, timeout=0.5):
 LAST_POLL = {"reason": "never ran"}
 
 
+# Emulated or heavily loaded runs are slower than the readiness gates assume;
+# the default keeps native timing. Export TERM_IME_E2E_TIMEOUT_SCALE=4 for a
+# qemu cross run (brain aarch64-cross-build-qemu).
+TIMEOUT_SCALE = float(os.environ.get("TERM_IME_E2E_TIMEOUT_SCALE", "1"))
+
+
 def poll_until(fd, buf, pattern, timeout=10.0):
     """Read from fd into buf until the cleaned text matches pattern, or timeout.
 
     Returns (matched, buf); the stop cause lands in LAST_POLL['reason'].
     """
     rx = re.compile(pattern) if isinstance(pattern, str) else pattern
+    timeout *= TIMEOUT_SCALE
     end_time = time.time() + timeout
     while time.time() < end_time:
         try:
@@ -70,6 +77,19 @@ def poll_until(fd, buf, pattern, timeout=10.0):
             LAST_POLL["reason"] = f"read error {exc!r} (child exited?)"
             return False, buf
         if rx.search(clean_ansi(buf.decode('utf-8', errors='replace'))):
+            # A match can land on a HALF frame: the panel's border is drawn
+            # before its rows, so a read boundary in the middle gives a text
+            # that contains the label but not the row's closing text (observed:
+            # '界面语言' matched while '关闭' was still in flight, and the caller
+            # counted the panel as not open). Take one more ready chunk before
+            # reporting the match.
+            ready, _, _ = select.select([fd], [], [], 0.1)
+            if ready:
+                try:
+                    extra = os.read(fd, 4096)
+                except OSError:
+                    extra = b""
+                buf += extra
             LAST_POLL["reason"] = "match"
             return True, buf
     LAST_POLL["reason"] = f"timeout after {timeout}s"
@@ -110,6 +130,38 @@ def send(fd, data):
     except OSError:
         pass
 
+
+def dump_failure_evidence(home, config_home):
+    """Print what the next failing run needs to name its own cause.
+
+    The app's log is the only evidence source: librime's LOG(ERROR) is compiled
+    out of this build. A CI failure is gone once the job ends, so the tail has
+    to be in the job output, not only in the kept temp dir.
+    """
+    def tail(path, limit=40):
+        try:
+            with open(path, errors="replace") as f:
+                lines = f.readlines()
+        except OSError as exc:
+            print(f"  (unreadable: {exc})")
+            return
+        print(f"--- {path} (last {min(len(lines), limit)} of {len(lines)} lines) ---")
+        print("".join(lines[-limit:]).rstrip())
+
+    tail(os.path.join(home, ".cache", "term-ime", "term-ime.log"))
+    tail(os.path.join(config_home, "term-ime", "config.json"), limit=20)
+    rime_user = os.path.join(home, ".local", "share", "term-ime")
+    print(f"--- {rime_user} (rime user dir) ---")
+    count = 0
+    for root, _dirs, files in os.walk(rime_user):
+        for name in sorted(files):
+            path = os.path.join(root, name)
+            print(f"  {os.path.relpath(path, rime_user)} {os.path.getsize(path)}")
+            count += 1
+            if count >= 30:
+                print("  ...")
+                return
+
 def test_settings_panel():
     """Test settings panel operations."""
     print("=" * 60)
@@ -125,6 +177,7 @@ def test_settings_panel():
         return False
 
     # Hermetic environment: keep config/logs out of the real HOME.
+    # KEEP_TMP=1 keeps the app's log (it lives under HOME) for a failing run.
     tmp_home = tempfile.mkdtemp(prefix="term-ime-panel-e2e-")
     home = os.path.join(tmp_home, "home")
     config_home = os.path.join(tmp_home, "config")
@@ -158,6 +211,8 @@ def test_settings_panel():
     fcntl.fcntl(master_fd, fcntl.F_SETFL, flags | os.O_NONBLOCK)
 
     results = []
+
+    keep_evidence = True  # cleared only when every check passed
 
     def drain(fd):
         """Discard unread output left over from a previous frame."""
@@ -221,10 +276,10 @@ def test_settings_panel():
             return False
 
         # Test 3: Navigate down with 'j'. Focus moves from the ui-language row
-        # to the candidates row (the panel has two rows plus the Close item).
+        # past the input-language row to the candidates row.
         print("\n[Test 3] Navigate down (j key)")
         drain(master_fd)
-        send(master_fd, b"j")
+        send(master_fd, b"jj")
         ok, buf = poll_until(master_fd, b"", row_focus_re('候选词数量'), timeout=5.0)
         screen = clean_ansi(buf.decode('utf-8', errors='replace'))
         print(f"  Screen preview: {repr(screen[:150])}")
@@ -234,12 +289,12 @@ def test_settings_panel():
         print(f"  Candidates row focused: {cand_focused}, ui row unfocused: {ui_unfocused}")
         results.append(("Navigate j", cand_focused and ui_unfocused))
 
-        # Test 4: Arrow navigation. Down walks on to the first fuzzy row (zh⇄z),
-        # then across the five fuzzy rows to Close; up walks back to the
-        # candidates row.
+        # Test 4: Arrow navigation. Down walks past the two display rows to the
+        # first fuzzy row (zh⇄z), then across the five fuzzy rows to Close; up
+        # walks back to the candidates row.
         print("\n[Test 4] Navigate with arrow keys")
         drain(master_fd)
-        send(master_fd, b"\x1b[B")  # down -> first fuzzy row (zh⇄z)
+        send(master_fd, b"\x1b[B" * 3)  # down -> mode indicator, bar position, zh⇄z
         ok, buf = poll_until(master_fd, b"", row_focus_re('zh⇄z'), timeout=5.0)
         # poll_until returns the moment the focus marker matches, but the frame
         # arrives in several reads and the description line can still be in
@@ -260,7 +315,7 @@ def test_settings_panel():
         screen = clean_ansi(buf.decode('utf-8', errors='replace'))
         close_focused = ok and bool(re.search(r'>\s*关闭\s*<', screen))
         drain(master_fd)
-        send(master_fd, b"\x1b[A" * 6)  # up six -> candidates row
+        send(master_fd, b"\x1b[A" * 8)  # up eight -> candidates row
         ok, buf = poll_until(master_fd, b"", row_focus_re('候选词数量'), timeout=5.0)
         screen = clean_ansi(buf.decode('utf-8', errors='replace'))
         back_ok = ok and bool(row_focus_re('候选词数量').search(screen))
@@ -287,7 +342,7 @@ def test_settings_panel():
         # default the later tests and the config persistence check assume.
         print("\n[Test 5b] Toggle a fuzzy group off and back on")
         drain(master_fd)
-        send(master_fd, b"\x1b[B")  # 候选词数量 -> zh⇄z (the header is not focusable)
+        send(master_fd, b"\x1b[B" * 3)  # 候选词数量 -> 模式指示 -> 候选栏位置 -> zh⇄z
         ok, buf = poll_until(master_fd, b"", row_focus_re('zh⇄z'), timeout=5.0)
         screen = clean_ansi(buf.decode('utf-8', errors='replace'))
         drain(master_fd)
@@ -299,15 +354,16 @@ def test_settings_panel():
         toggled = ok and ok_off and ok_on
         print(f"  Row focused: {ok}, flipped to 关: {bool(ok_off)}, back to 开: {bool(ok_on)}")
         results.append(("Toggle fuzzy group", toggled))
-        # Back on the candidates row for the next test.
-        send(master_fd, b"k")
+        # Back on the candidates row for the next test (three rows up).
+        send(master_fd, b"kkk")
         poll_until(master_fd, b"", row_focus_re('候选词数量'), timeout=5.0)
 
-        # Test 6: 'k' back up to the ui-language row, then 'h' switches the UI
-        # language; the panel re-labels itself in English.
+        # Test 6: 'k' back up past the input-language row to the ui-language
+        # row, then 'h' switches the UI language; the panel re-labels itself in
+        # English.
         print("\n[Test 6] Navigate up (k key) and switch UI language")
         drain(master_fd)
-        send(master_fd, b"k")
+        send(master_fd, b"kk")
         poll_until(master_fd, b"", row_focus_re('界面语言'), timeout=5.0)
         drain(master_fd)
         send(master_fd, b"h")
@@ -324,13 +380,20 @@ def test_settings_panel():
         # visible again; the changed setting must also be persisted.
         print("\n[Test 7] Close settings (ESC)")
         drain(master_fd)
-        send(master_fd, b"\x1b")
-        drain(master_fd)
+        # ESC and the probe in ONE write: the ESC is then just the panel's
+        # cancel key in this batch, and the rest is processed as ordinary input
+        # right after it. Sent separately (old code: ESC, drain, probe), the
+        # 50ms orphaned-ESC timer can fire between the two writes and forward a
+        # bare ESC into the shell's line -- first byte of the probe lost
+        # ("secho: not found"), reproduced at roughly 1 run in 5.
         # Probe the shell rather than matching a prompt string: $SHELL and its
         # startup files decide what a prompt looks like, so only the evaluated
         # probe proves the shell view is live again.
-        send(master_fd, b"echo SHELLVIEW$((6*7))\r")
-        ok, buf = poll_until(master_fd, b"", r'SHELLVIEW42', timeout=10.0)
+        send(master_fd, b"\x1becho SHELLVIEW$((6*7))\r")
+        # Match the shell's answer, not the probe's echo: with the echo in the
+        # stream, "SHELLVIEW42" appears even when the shell ran "secho..." and
+        # failed, which reported shell_back=True for a dead probe.
+        ok, buf = poll_until(master_fd, b"", r'SHELLVIEW42\r', timeout=10.0)
         screen = clean_ansi(buf.decode('utf-8', errors='replace'))
         print(f"  Output length: {len(buf)} bytes")
         print(f"  Screen preview: {repr(screen[:200])}")
@@ -357,6 +420,26 @@ def test_settings_panel():
               f"config persisted: {persisted}")
         results.append(("Close settings", closed))
 
+        # Test 8: Closing the panel with the Ctrl+A S chord must not leak the
+        # chord's second byte into the shell line. The panel branch stops at
+        # the chord byte when the panel closes, and the main loop used to
+        # resume AT that byte and forward 's' to the shell -- the probe then ran
+        # as "secho ...". Chord and probe go in one write so the batch is not
+        # split; the panel is known open from the poll above.
+        print("\n[Test 8] Close settings (Ctrl+A S) leaves no stray byte")
+        drain(master_fd)
+        send(master_fd, b"\x01s")
+        ok_open, _ = poll_until(master_fd, b"", r'Close', timeout=5.0)
+        drain(master_fd)
+        send(master_fd, b"\x01secho CHORDVIEW$((6*7))\r")
+        ok, buf = poll_until(master_fd, b"", r'CHORDVIEW42\r', timeout=10.0)
+        screen = clean_ansi(buf.decode('utf-8', errors='replace'))
+        leaked = bool(re.search(r'secho CHORDVIEW|sCHORDVIEW', screen))
+        chord_clean = ok_open and ok and not leaked
+        print(f"  panel reopened: {bool(ok_open)}, shell answer: {ok}, "
+              f"leaked 's': {leaked}")
+        results.append(("Close via chord", chord_clean))
+
         # Summary
         print("\n" + "=" * 60)
         print("RESULTS SUMMARY")
@@ -368,9 +451,12 @@ def test_settings_panel():
             print(f"  [{status}] {name}")
         print(f"\nTotal: {passed}/{total} passed")
 
+        keep_evidence = passed != total
         return passed == total
 
     finally:
+        if keep_evidence:
+            dump_failure_evidence(home, config_home)
         try:
             os.kill(pid, signal.SIGKILL)
             os.waitpid(pid, 0)
@@ -380,7 +466,10 @@ def test_settings_panel():
             os.close(master_fd)
         except OSError:
             pass
-        shutil.rmtree(tmp_home, ignore_errors=True)
+        if not os.environ.get("KEEP_TMP"):
+            shutil.rmtree(tmp_home, ignore_errors=True)
+        else:
+            print(f"  kept: {tmp_home}")
 
 if __name__ == "__main__":
     success = test_settings_panel()

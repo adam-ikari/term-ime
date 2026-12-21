@@ -84,39 +84,62 @@ bool Pty::spawn(const std::string& shell) {
     ws.ws_xpixel = 0;
     ws.ws_ypixel = 0;
 
+    // Report an exec failure to the parent. Without this, spawn() returned true
+    // for a shell that never existed: the app painted its bar, the dead pty hung
+    // up, and term-ime exited 0 with nothing on screen explaining why.
+    int err_pipe[2];
+    if (pipe(err_pipe) != 0) {
+        spdlog::error("pty spawn: pipe failed: {}", strerror(errno));
+        return false;
+    }
+    fcntl(err_pipe[0], F_SETFD, FD_CLOEXEC);
+    fcntl(err_pipe[1], F_SETFD, FD_CLOEXEC);
+
     int master;
     pid_ = forkpty(&master, nullptr, nullptr, &ws);
     if (pid_ < 0) {
+        close(err_pipe[0]);
+        close(err_pipe[1]);
         return false;
     }
-    master_fd_ = master;
 
     if (pid_ == 0) {
         // Child process
+        close(err_pipe[0]);
         setenv("TERM", "xterm-256color", 1);
         // execvp, not execl: a config may name the shell as a bare program
-        // ("zsh"), and execl would fail on it instead of searching PATH -- the
-        // child would _exit() and term-ime would close with no explanation.
+        // ("zsh"), and execl would fail on it instead of searching PATH.
         std::vector<char*> argv = {const_cast<char*>(shell.c_str()), nullptr};
         execvp(shell.c_str(), argv.data());
+        const int exec_errno = errno;
+        (void)!::write(err_pipe[1], &exec_errno, sizeof(exec_errno));
         _exit(1);
     }
+
+    // The write end is close-on-exec: a successful exec closes it and this read
+    // sees EOF; a failed one delivers errno instead.
+    close(err_pipe[1]);
+    int exec_errno = 0;
+    ssize_t n;
+    do {
+        n = read(err_pipe[0], &exec_errno, sizeof(exec_errno));
+    } while (n < 0 && errno == EINTR);
+    close(err_pipe[0]);
+    if (n == static_cast<ssize_t>(sizeof(exec_errno))) {
+        spdlog::error("pty spawn: cannot execute shell '{}': {}", shell, strerror(exec_errno));
+        waitpid(pid_, nullptr, 0);  // reap the child that failed to exec
+        close(master);
+        pid_ = -1;
+        master_fd_ = -1;
+        return false;
+    }
+    master_fd_ = master;
 
     // Set non-blocking
     int flags = fcntl(master_fd_, F_GETFL);
     fcntl(master_fd_, F_SETFL, flags | O_NONBLOCK);
 
     return true;
-}
-
-std::optional<std::vector<uint8_t>> Pty::read() {
-    std::vector<uint8_t> buf(4096);
-    ssize_t n = ::read(master_fd_, buf.data(), buf.size());
-    if (n > 0) {
-        buf.resize(n);
-        return buf;
-    }
-    return std::nullopt;
 }
 
 bool Pty::write(const std::vector<uint8_t>& data) {
@@ -237,5 +260,6 @@ void Pty::resize(int rows, int cols) {
     struct winsize ws {};
     ws.ws_row = clamp(rows, "rows");
     ws.ws_col = clamp(cols, "cols");
-    ioctl(master_fd_, TIOCSWINSZ, &ws);
+    if (ioctl(master_fd_, TIOCSWINSZ, &ws) < 0)
+        spdlog::warn("pty resize: TIOCSWINSZ {}x{} failed: {}", ws.ws_row, ws.ws_col, std::strerror(errno));
 }

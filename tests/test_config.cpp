@@ -13,7 +13,7 @@ TEST_F(ConfigTest, DefaultConfig) {
     AppConfig config;
     EXPECT_EQ(config.shell, "/bin/bash");
     EXPECT_EQ(config.max_candidates, 9);
-    EXPECT_EQ(config.log_level, "warn");
+    EXPECT_EQ(config.log_level, "info");
     EXPECT_TRUE(config.show_mode_indicator);
 }
 
@@ -147,10 +147,14 @@ TEST_F(ConfigTest, MaxCandidatesIsClampedAndTypeSafe) {
     EXPECT_EQ(load_cap(R"({"page_size": 99})").max_candidates, 9);  // legacy key too
     EXPECT_EQ(load_cap(R"({"max_candidates": 3})").max_candidates, 3);  // in range kept
 
-    // A string cap is malformed: default to 9, and the sibling field survives.
+    // A string cap is malformed: default to 9, the sibling field survives, and
+    // the rejected key is named in the notes (a value the program ignored must
+    // be findable instead of guessable).
     AppConfig survived = load_cap(R"({"max_candidates": "lots", "shell": "/bin/zsh"})");
     EXPECT_EQ(survived.max_candidates, 9);
     EXPECT_EQ(survived.shell, "/bin/zsh");
+    ASSERT_FALSE(survived.load_notes.empty());
+    EXPECT_NE(survived.load_notes.front().find("max_candidates"), std::string::npos);
 
     std::remove(path.c_str());
 }
@@ -275,6 +279,34 @@ TEST_F(ConfigTest, ShellResolutionPrefersExplicitValue) {
     if (!restore.empty()) setenv("SHELL", restore.c_str(), 1);
 }
 
+// The log directory follows the XDG spec like the config path does: an
+// XDG_CACHE_HOME that is set and non-empty wins, an empty one means unset,
+// and HOME/.cache is the fallback.
+TEST_F(ConfigTest, CacheDirFollowsXdgThenHome) {
+    const char* saved_cache = getenv("XDG_CACHE_HOME");
+    const std::string restore_cache = saved_cache ? saved_cache : "";
+    const bool had_cache = saved_cache != nullptr;
+    const char* saved_home = getenv("HOME");
+    const std::string restore_home = saved_home ? saved_home : "";
+    const bool had_home = saved_home != nullptr;
+
+    setenv("XDG_CACHE_HOME", "/xdg/cache", 1);
+    EXPECT_EQ(AppConfig::cache_dir(), "/xdg/cache/term-ime");
+
+    setenv("XDG_CACHE_HOME", "", 1);  // empty means unset
+    setenv("HOME", "/home/u", 1);
+    EXPECT_EQ(AppConfig::cache_dir(), "/home/u/.cache/term-ime");
+
+    unsetenv("XDG_CACHE_HOME");
+    EXPECT_EQ(AppConfig::cache_dir(), "/home/u/.cache/term-ime");
+
+    unsetenv("HOME");
+    EXPECT_EQ(AppConfig::cache_dir(), "/tmp/.cache/term-ime");
+
+    if (had_cache) setenv("XDG_CACHE_HOME", restore_cache.c_str(), 1); else unsetenv("XDG_CACHE_HOME");
+    if (had_home) setenv("HOME", restore_home.c_str(), 1); else unsetenv("HOME");
+}
+
 // M1: log_level is one of debug/info/warn/error. An unknown string or a
 // non-string value falls back to the default WITHOUT discarding the rest of
 // the file.
@@ -292,14 +324,14 @@ TEST_F(ConfigTest, LogLevelIsSanitized) {
     EXPECT_EQ(load(R"({"log_level": "info"})").log_level, "info");
     EXPECT_EQ(load(R"({"log_level": "warn"})").log_level, "warn");
     EXPECT_EQ(load(R"({"log_level": "error"})").log_level, "error");
-    EXPECT_EQ(load(R"({"log_level": "trace"})").log_level, "warn");   // unknown -> default
-    EXPECT_EQ(load(R"({"log_level": ""})").log_level, "warn");         // blank -> default
-    EXPECT_EQ(load(R"({"log_level": 5})").log_level, "warn");          // wrong type -> default
-    EXPECT_EQ(load(R"({"log_level": null})").log_level, "warn");
+    EXPECT_EQ(load(R"({"log_level": "trace"})").log_level, "info");   // unknown -> default
+    EXPECT_EQ(load(R"({"log_level": ""})").log_level, "info");         // blank -> default
+    EXPECT_EQ(load(R"({"log_level": 5})").log_level, "info");          // wrong type -> default
+    EXPECT_EQ(load(R"({"log_level": null})").log_level, "info");
 
     // A malformed level must not discard a sibling field.
     AppConfig survived = load(R"({"log_level": "chatty", "shell": "/bin/zsh"})");
-    EXPECT_EQ(survived.log_level, "warn");
+    EXPECT_EQ(survived.log_level, "info");
     EXPECT_EQ(survived.shell, "/bin/zsh");
 
     std::remove(path.c_str());
@@ -327,5 +359,31 @@ TEST_F(ConfigTest, CandidateBarPositionIsSanitized) {
     EXPECT_EQ(survived.candidate_bar_position, "bottom");
     EXPECT_EQ(survived.shell, "/bin/zsh");
 
+    std::remove(path.c_str());
+}
+
+// The save contract (brain config-save-never-throws): a filesystem failure is
+// reported as false, never thrown -- App calls it from the settings close path
+// with no catch around it.
+TEST_F(ConfigTest, SaveNeverThrowsOnAnUnwritablePath) {
+    AppConfig config;
+    bool ok = true;
+    EXPECT_NO_THROW(ok = config.save("/nonexistent-dir/term-ime/config.json"));
+    EXPECT_FALSE(ok);
+}
+
+TEST_F(ConfigTest, SaveLoadRoundTrip) {
+    const std::string path = "/tmp/term-ime-config-roundtrip.json";
+    AppConfig config;
+    config.ui_language = "en";
+    config.max_candidates = 5;
+    config.candidate_bar_position = "top";
+    config.fuzzy_groups = {"zh_z", "nose"};
+    ASSERT_TRUE(config.save(path));
+    const AppConfig back = AppConfig::load(path);
+    EXPECT_EQ(back.ui_language, "en");
+    EXPECT_EQ(back.max_candidates, 5);
+    EXPECT_EQ(back.candidate_bar_position, "top");
+    EXPECT_EQ(back.fuzzy_groups, (std::vector<std::string>{"zh_z", "nose"}));
     std::remove(path.c_str());
 }

@@ -31,18 +31,45 @@ static spdlog::level::level_enum config_log_level(const std::string& name) {
 // everything else waits at most a second for the registry's periodic flusher,
 // because per-line flushing on the render path was not the point of this.
 static std::shared_ptr<spdlog::logger> open_file_logger(const std::string& path) {
-    auto logger = spdlog::basic_logger_mt("term-ime", path, true);
+    // Append, not truncate: several term-ime instances share one log path (a
+    // tmux session with many panes), and truncating on start wiped a sibling's
+    // lines while its fd kept writing at the old offset. Growth stays bounded
+    // by dropping the file once it gets large.
+    std::error_code ec;
+    if (std::filesystem::file_size(path, ec) > 8 * 1024 * 1024) {
+        std::filesystem::remove(path, ec);
+    }
+    auto logger = spdlog::basic_logger_mt("term-ime", path, false);
     logger->flush_on(spdlog::level::warn);
     return logger;
 }
 
 int main(int argc, char* argv[]) {
+    // Asking for help must not start a terminal session (before this, `ti
+    // --help` was taken as a config path and dropped the user into the TUI
+    // with default settings). Handled before any logging or TTY setup so it
+    // also works with stdout redirected.
+    if (argc > 1 &&
+        (std::string(argv[1]) == "-h" || std::string(argv[1]) == "--help")) {
+        std::printf(
+            "用法: ti [配置文件路径]\n"
+            "Usage: ti [config-file]\n\n"
+            "  term-ime 是终端里的中文输入法，启动后直接在当前终端输入。\n"
+            "  term-ime is a Chinese IME for the terminal; it runs in place.\n\n"
+            "  -h, --help   显示本帮助并退出 / show this help and exit\n\n"
+            "  配置文件默认 ~/.config/term-ime/config.json\n"
+            "  Config defaults to ~/.config/term-ime/config.json\n"
+            "  快捷键: ^A Space 切换模式  ^A S 设置  ^A ^C 退出\n"
+            "  Keys: ^A Space toggle mode  ^A S settings  ^A ^C quit\n"
+            "  文档 / docs: https://adam-ikari.github.io/term-ime/\n");
+        return 0;
+    }
+
     // 设置日志输出到文件
     std::string log_file;  // path the running logger writes to (shown on failure)
     bool file_logging = false;
     try {
-        const std::filesystem::path log_dir =
-            std::filesystem::path(getenv("HOME") ? getenv("HOME") : "/tmp") / ".cache" / "term-ime";
+        const std::filesystem::path log_dir = AppConfig::cache_dir();
         std::filesystem::create_directories(log_dir);
         log_file = (log_dir / "term-ime.log").string();
         auto logger = open_file_logger(log_file);

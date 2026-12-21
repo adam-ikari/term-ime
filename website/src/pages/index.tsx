@@ -329,8 +329,8 @@ function Hero() {
                 <span className={styles.statLabel}>个文件装完即用</span>
               </div>
               <div className={styles.stat}>
-                <span className={styles.statValue}>67164</span>
-                <span className={styles.statLabel}>词组词库</span>
+                <span className={styles.statValue}>141989</span>
+                <span className={styles.statLabel}>词库条目</span>
               </div>
               <div className={styles.stat}>
                 <span className={styles.statValue}>MIT</span>

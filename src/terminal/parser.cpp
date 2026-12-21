@@ -1,6 +1,7 @@
 #include "parser.hpp"
 #include "../util/utf8.hpp"
 #include <cctype>
+#include <cstdlib>
 #include <utility>
 #include <vector>
 
@@ -43,8 +44,9 @@ void Parser::feed(const uint8_t* data, size_t len) {
         // A high byte only carries text while the machine is in Normal state.
         // Inside an escape sequence it aborts a CSI (not a parameter byte) or is
         // the body of an OSC/DCS string -- a CJK window title (`ESC]0;中文 BEL`)
-        // is the common case -- and must never reach the grid.
-        if (byte < 0x80 || state_ != State::Normal) {
+        // is the common case -- and must never reach the grid. 0x9B is the one
+        // high byte that is a control, not text: the 8-bit form of CSI.
+        if (byte < 0x80 || byte == 0x9b || state_ != State::Normal) {
             handle_char(static_cast<char>(byte));
             ++pos;
             continue;
@@ -66,7 +68,19 @@ void Parser::feed(const uint8_t* data, size_t len) {
         size_t seq_pos = 0;
         char32_t ch = utf8::decode(data + pos, need, seq_pos);
         if (seq_pos == need) {
-            emit_char(ch);
+            // C1 controls (U+0080-U+009F) are not text: in a UTF-8 terminal they
+            // arrive as the two-byte C2 xx form, and a child that emits 8-bit
+            // controls this way means them as controls. Only CSI was recognised
+            // before, so a C1 DCS/OSC introducer was drawn as a glyph and its
+            // whole body -- a CJK window title, typically -- leaked to the grid.
+            // Route the decoded code point back through handle_char(), which
+            // owns the C1 meanings (CSI opens a sequence, DCS/OSC/SOS/PM/APC a
+            // string, ST terminates one); anything else there stays text.
+            if (ch >= 0x80 && ch <= 0x9f) {
+                handle_char(static_cast<char>(ch));
+            } else {
+                emit_char(ch);
+            }
             pos += need;
             continue;
         }
@@ -83,9 +97,11 @@ void Parser::feed(const uint8_t* data, size_t len) {
 }
 
 int Parser::next_row(int row) {
-    if (row + 1 >= screen_.rows()) {
+    // The bottom margin, not the screen size, ends the scrolling area: with
+    // `ESC[1;20r` a line feed at row 19 scrolls the region and stays there.
+    if (row + 1 > screen_.bottom_margin()) {
         screen_.scroll_up();
-        return screen_.rows() - 1;
+        return screen_.bottom_margin();
     }
     return row + 1;
 }
@@ -127,6 +143,25 @@ void Parser::handle_char(char c) {
     case State::Normal:
         if (c == '\x1b') {
             state_ = State::Escape;
+        } else if (static_cast<unsigned char>(c) >= 0x80 && static_cast<unsigned char>(c) <= 0x9f) {
+            // 8-bit C1 controls: the single-byte forms of ESC-prefixed controls,
+            // sent by a child using a C1-capable terminfo entry. They must get
+            // the same treatment as their ESC forms -- CSI (0x9B) opens a CSI,
+            // DCS/OSC/SOS/PM/APC (0x90/0x9D/0x98/0x9E/0x9F) open a string whose
+            // body is swallowed -- otherwise they fall through to emit_char(),
+            // where the introducer is drawn as a glyph and the whole body (a
+            // CJK window title, typically) leaks onto the grid. ST (0x9C) ends
+            // a string; the remaining C1 controls have no visual meaning here.
+            const unsigned char b = static_cast<unsigned char>(c);
+            if (b == 0x9b) {
+                state_ = State::CSI;
+                csi_params_.clear();
+                csi_private_ = false;
+                csi_intermediate_ = false;
+            } else if (b == 0x90 || b == 0x9d || b == 0x98 || b == 0x9e || b == 0x9f) {
+                state_ = State::OSC;
+                string_body_.begin(b == 0x9d);  // only OSC ends on BEL
+            }
         } else if (c == '\r') {
             wrap_pending_ = false;
             screen_.move_cursor(screen_.cursor_row(), 0);
@@ -163,6 +198,7 @@ void Parser::handle_char(char c) {
         } else if (c == ']' || c == 'P' || c == 'X' || c == '^' || c == '_') {
             // OSC / DCS / SOS / PM / APC: swallow the body, it is not text.
             state_ = State::OSC;
+            string_body_.begin(c == ']');  // only OSC ends on BEL
         } else if (static_cast<unsigned char>(c) >= 0x20 &&
                    static_cast<unsigned char>(c) <= 0x2F) {
             // ECMA-48 escape intermediates: character-set designation
@@ -205,16 +241,29 @@ void Parser::handle_char(char c) {
         break;
 
     case State::OSC:
-        if (c == '\x07') {
-            state_ = State::Normal;  // BEL terminates
-        } else if (c == '\x1b') {
-            state_ = State::OSCEsc;  // possible ST
+        switch (string_body_.feed(static_cast<uint8_t>(c))) {
+            case terminal::StringBody::Event::Body:
+                break;
+            case terminal::StringBody::Event::Terminated:
+                state_ = State::Normal;
+                break;
+            case terminal::StringBody::Event::Escape:
+                state_ = State::OSCEsc;  // possible ST, or a new escape sequence
+                break;
         }
         break;
 
     case State::OSCEsc:
-        // ESC '\' is ST; any other byte resumes the control string body.
-        state_ = (c == '\\') ? State::Normal : State::OSC;
+        if (c == '\\') {
+            state_ = State::Normal;  // ESC '\' is ST
+        } else {
+            // A real terminal ends the string at ESC and starts a new escape
+            // sequence (tmux executes ESC [ ? 1049 h after an unterminated
+            // OSC). Reprocess this byte in the Escape state so the shadow
+            // model does not swallow what the outer terminal is executing.
+            state_ = State::Escape;
+            handle_char(c);
+        }
         break;
     }
 }
@@ -223,7 +272,9 @@ void Parser::handle_csi(char c) {
     unsigned char byte = static_cast<unsigned char>(c);
     if (byte >= 0x30 && byte <= 0x3F) {
         // Parameter bytes, including the private prefixes '?', '>', '!', '<'.
-        if (std::isdigit(byte) || c == ';') {
+        // Cast: std::isdigit takes an int and is only defined for EOF or an
+        // unsigned-char value -- a negative one is undefined behaviour.
+        if (std::isdigit(static_cast<unsigned char>(byte)) || c == ';') {
             // Cap the buffer: a hostile/huge CSI must not grow memory
             // unboundedly; once over the cap the tail is dropped.
             if (csi_params_.size() < 4096)
@@ -241,6 +292,10 @@ void Parser::handle_csi(char c) {
     if (byte < 0x40 || byte > 0x7E) {
         return;  // malformed or aborted (ESC/CAN/SUB) sequence: drop it
     }
+    if (csi_private_ && (c == 'h' || c == 'l')) {
+        handle_private_mode(c == 'h');
+        return;
+    }
     if (csi_private_ || csi_intermediate_) {
         return;  // private/unknown sequence: consumed and never written to the grid
     }
@@ -248,6 +303,7 @@ void Parser::handle_csi(char c) {
     switch (c) {
     case 'H':  // Cursor position
     case 'f': {
+        // Handled below; origin mode shifts these by the scroll region top.
         int row = 1, col = 1;
         size_t pos = csi_params_.find(';');
         if (pos != std::string::npos) {
@@ -265,7 +321,14 @@ void Parser::handle_csi(char c) {
             }
         }
         wrap_pending_ = false;  // explicit positioning cancels deferred wrap
-        screen_.move_cursor(row - 1, col - 1);
+        // Origin mode: rows are relative to the scroll region and clamped to it.
+        if (origin_mode_) {
+            const int top = screen_.scroll_top();
+            screen_.move_cursor(top + std::max(0, row - 1), col - 1);
+            screen_.move_cursor(std::min(screen_.cursor_row(), screen_.scroll_bottom()), screen_.cursor_col());
+        } else {
+            screen_.move_cursor(row - 1, col - 1);
+        }
         break;
     }
     case 'A':  // Cursor up (CUU): n rows, clamped at the top margin
@@ -313,9 +376,105 @@ void Parser::handle_csi(char c) {
     case 'K':  // Erase line
         screen_.erase_line(parse_param(csi_params_, 0), pen_);
         break;
+    case 'r': {  // Set scrolling region (DECSTBM): top;bottom, 1-based
+        // parse_param() rejects a multi-field string, so split first.
+        const size_t sep = csi_params_.find(';');
+        const std::string top_field = csi_params_.substr(0, sep);
+        const std::string bottom_field = sep == std::string::npos ? "" : csi_params_.substr(sep + 1);
+        // DECSTBM reads 0 as "use the default" (top 1, bottom = rows), unlike
+        // the cursor sequences where parse_param's default already covers it.
+        int top = parse_param(top_field, 1);
+        int bottom = parse_param(bottom_field, screen_.rows());
+        if (top == 0)
+            top = 1;
+        if (bottom == 0)
+            bottom = screen_.rows();
+        // A region of less than two rows is ignored by real terminals -- the
+        // old margins AND the cursor stay put. set_scroll_region() refuses it
+        // too, but it cannot undo a cursor home, so check before moving.
+        if (top < bottom) {
+            screen_.set_scroll_region(top - 1, bottom - 1);
+            screen_.move_cursor(0, 0);
+            wrap_pending_ = false;
+        }
+        break;
+    }
+    case 'n': {  // DSR: device status report
+        // Only the status/cursor forms are answered from the shadow model.
+        // DA1/DA2 ('c') are identity queries -- the real terminal answers them.
+        const int mode = parse_param(csi_params_, 0);
+        if (mode == 5) {
+            reply_ += "\x1b[0n";  // terminal ready
+        } else if (mode == 6) {
+            // 1-based, as every terminal reports it. In origin mode the cursor
+            // is region-relative, so the top margin is added back.
+            const int row = screen_.cursor_row() - (origin_mode_ ? screen_.scroll_top() : 0) + 1;
+            const int col = screen_.cursor_col() + 1;
+            reply_ += "\x1b[" + std::to_string(row) + ";" + std::to_string(col) + "R";
+        }
+        break;
+    }
+    case 'L':  // Insert lines (IL)
+        screen_.insert_lines(parse_param(csi_params_, 1));
+        break;
+    case 'M':  // Delete lines (DL)
+        screen_.delete_lines(parse_param(csi_params_, 1));
+        break;
     case 'm':  // SGR
         apply_sgr();
         break;
+    }
+}
+
+std::string Parser::take_reply() {
+    std::string out;
+    out.swap(reply_);
+    return out;
+}
+
+void Parser::handle_private_mode(bool set) {
+    size_t start = 0;
+    for (;;) {
+        const size_t sep = csi_params_.find(';', start);
+        const std::string field =
+            csi_params_.substr(start, sep == std::string::npos ? std::string::npos : sep - start);
+        // Not parse_param(): it rejects anything over 1000, and the modes here
+        // are 47/1047/1048/1049.
+        const int mode = field.empty() ? 0 : std::atoi(field.c_str());
+        switch (mode) {
+        case 47:    // alt screen, no clear
+        case 1047:  // alt screen, cleared on entry
+        case 1049:  // alt screen + cursor save, cleared on entry
+            wrap_pending_ = false;
+            if (set) {
+                screen_.push_alternate(mode != 47);
+            } else {
+                screen_.pop_alternate();
+            }
+            break;
+        case 6:  // origin mode (DECOM)
+            origin_mode_ = set;
+            // DECOM also resets the scroll region to the whole screen, and
+            // homes the cursor into the margin it selects.
+            screen_.set_scroll_region(0, screen_.rows() - 1);
+            wrap_pending_ = false;
+            screen_.move_cursor(0, 0);
+            break;
+        case 1048:  // cursor save/restore only (shares DECSC's slot)
+            if (set) {
+                saved_row_ = screen_.cursor_row();
+                saved_col_ = screen_.cursor_col();
+            } else {
+                wrap_pending_ = false;
+                screen_.move_cursor(saved_row_, saved_col_);
+            }
+            break;
+        default:
+            break;  // other private modes are not modelled
+        }
+        if (sep == std::string::npos)
+            break;
+        start = sep + 1;
     }
 }
 
@@ -386,14 +545,23 @@ void Parser::apply_sgr() {
         case 1:
             pen_.bright = true;
             break;
+        case 3:
+            pen_.italic = true;
+            break;
+        case 23:
+            pen_.italic = false;
+            break;
+        case 4:
+            pen_.underline = true;
+            break;
+        case 24:
+            pen_.underline = false;
+            break;
         case 22:
             pen_.bright = false;
             break;
-        case 5:
-            pen_.bg_bright = true;
-            break;
-        case 25:
-            pen_.bg_bright = false;
+        case 5:   // blink on: not modelled, and it must not leak into the
+        case 25:  // blink off: background-brightness fields
             break;
         case 7:
             pen_.reverse = true;

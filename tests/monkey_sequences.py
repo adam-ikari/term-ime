@@ -94,6 +94,24 @@ class Byte(Action):
     def to_label(self) -> str:
         return f"byte:0x{self.value:02x}"
 
+
+@dataclass
+class Bytes(Action):
+    """Several raw bytes in one write.
+
+    A real terminal delivers an escape sequence in one read; a row of
+    per-byte Byte actions with 50 ms gaps between them can trip the
+    orphaned-ESC timer instead, which is a different (artificial) input.
+    """
+    data: bytes = b""
+    kind = "bytes"
+
+    def to_bytes(self) -> bytes:
+        return self.data
+
+    def to_label(self) -> str:
+        return f"bytes:{self.data.hex()}"
+
     def serialize(self) -> dict:
         d = super().serialize()
         d["value"] = self.value
@@ -125,8 +143,13 @@ class CtrlA(Action):
 
     def to_bytes(self) -> bytes:
         if self.next == "ctrla":
-            # forward_literal_ctrl_a emits a single 0x01 (input_processor.hpp:111)
-            return bytes([CTRL_A])
+            # The literal Ctrl+A action is the PAIR: the prefix byte, then a
+            # second Ctrl+A that completes it and forwards one 0x01 to the
+            # child (input_processor.hpp Prefix + is_ctrl_a). Emitting only the
+            # first byte left the chord pending, so the driver's quit chord got
+            # split -- 0x01 completed the literal, 0x03 became a SIGINT for the
+            # shell -- and the shutdown check reported a false hang (seed 17484).
+            return bytes([CTRL_A, CTRL_A])
         return bytes([CTRL_A, self._next_byte()])
 
     def to_label(self) -> str:
@@ -217,6 +240,29 @@ class CsiMalformed(Action):
 
 
 @dataclass
+class PrivateMode(Action):
+    """Set or reset a DEC private mode (ESC [ ? mode h/l).
+
+    The modes here all change what the shadow owns: the alternate screen
+    (47/1047/1049), saved cursor (1048) and origin mode (6). Random rounds had
+    no way to reach them before -- CsiMalformed only sends digits -- so the
+    alt-screen path (where a nested enter used to overwrite the saved primary)
+    was never exercised by the fuzzer."""
+    mode: int = 1049
+    set: bool = True
+    kind = "private_mode"
+
+    def to_bytes(self) -> bytes:
+        return ("\x1b[?%d%s" % (self.mode, "h" if self.set else "l")).encode()
+
+    def serialize(self) -> dict:
+        d = super().serialize()
+        d["mode"] = self.mode
+        d["set"] = self.set
+        return d
+
+
+@dataclass
 class Resize(Action):
     rows: int = 24
     cols: int = 80
@@ -267,6 +313,9 @@ _WEIGHTS: List[tuple] = [
     ("csi_malformed", 6, lambda rng: CsiMalformed(
         digit_run="".join(rng.choice("0123456789;") for _ in range(rng.randint(1, 8))),
         terminate=rng.random() < 0.5)),
+    ("private_mode", 4, lambda rng: PrivateMode(
+        mode=rng.choice([47, 1047, 1048, 1049, 6]),
+        set=rng.random() < 0.5)),
     ("symbols", 6, lambda rng: Printable(rng.choice(
         string.ascii_uppercase + "`-=[]\\;',./"))),
     ("resize", 2, lambda rng: Resize(rows=rng.randint(12, 60), cols=rng.randint(40, 200))),
@@ -337,11 +386,31 @@ def _p6_exit_hang() -> List[Action]:
     ]
 
 
+def _p7_quit_after_torn_csi() -> List[Action]:
+    """Leave the SM in EscapeCSI with a child that outlives Ctrl+C.
+
+    `stty -isig` makes the child pty stop turning 0x03 into SIGINT and `cat`
+    keeps reading, so the quit chord's second byte cannot end the session by
+    killing the shell. The shutdown check then has to see the chord itself
+    work: before b38fb5d, Esc[4 ate its Ctrl+A, the 0x03 only reached cat, and
+    the run was reported hung (fuzz seeds 1024/1036)."""
+    return [
+        Printable("echo READY; stty -isig; cat"),
+        Enter(),
+        Wait(ms=400),
+        Esc(),
+        Byte(ord("[")),
+        Byte(ord("4")),
+        Wait(ms=100),
+    ]
+
+
 PROBES = {
     "P1": _p1_escapecsi(),
     "P2": _p2_toggle_mid_composition(),
     "P3": _p3_settings_esc(),
     "P6": _p6_exit_hang(),
+    "P7": _p7_quit_after_torn_csi(),
 }
 
 

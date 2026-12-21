@@ -86,6 +86,25 @@ TEST(InputProcessorTest, LoneEscapeDoesNotForward) {
     EXPECT_TRUE(p.in_escape());
 }
 
+// A partial CSI is still "in an escape" but is not a lone ESC: callers that
+// cancel on ESC must be able to tell the two apart (a read boundary can split
+// an arrow key).
+TEST(InputProcessorTest, LoneEscapeIsNotAPartialCsi) {
+    InputProcessor p;
+    EXPECT_FALSE(p.lone_escape());
+
+    p.process(0x1b);
+    EXPECT_TRUE(p.lone_escape());
+
+    p.process('[');  // ESC [ awaiting its final byte
+    EXPECT_TRUE(p.in_escape());
+    EXPECT_FALSE(p.lone_escape());
+
+    p.process('A');  // completes
+    EXPECT_FALSE(p.in_escape());
+    EXPECT_FALSE(p.lone_escape());
+}
+
 TEST(InputProcessorTest, EscapeThenCsiTerminatorForwardsWhole) {
     InputProcessor p;
     p.process(0x1b);          // -> Escape
@@ -302,5 +321,44 @@ TEST(InputProcessorTest, EscO_NonSsfinalForwardsKeyIndependently) {
     EXPECT_TRUE(rs[2].forward);
     ASSERT_EQ(rs[2].data.size(), 1u);
     EXPECT_EQ(rs[2].data[0], 'x');  // forwarded alone, not glued to ESC O
+    EXPECT_FALSE(p.in_escape());
+}
+
+// ---- Ctrl+A after a half-open CSI starts a new chord, not CSI data ----
+// A pending CSI is kept across reads by design. The quit chord Ctrl+A Ctrl+C
+// arriving in that state used to lose its Ctrl+A (forwarded as a lone control
+// byte), so Ctrl+C reached the shell instead of quitting and the app never
+// exited -- fuzz seeds 1024 and 1036 ended in exactly this state.
+TEST(InputProcessorTest, CtrlAAfterHalfOpenCsiStartsPrefix) {
+    InputProcessor p;
+    auto rs = feed(p, {0x1b, '[', '4', 0x01, 0x03});
+    EXPECT_FALSE(rs[0].forward);
+    EXPECT_FALSE(rs[1].forward);
+    EXPECT_FALSE(rs[2].forward);  // '4' buffered as a CSI parameter
+    // Ctrl+A is not forwarded as CSI data; it restarts the app prefix.
+    EXPECT_FALSE(rs[3].forward);
+    // Ctrl+C then completes the quit chord as one pair.
+    EXPECT_TRUE(rs[4].forward);
+    ASSERT_EQ(rs[4].data.size(), 2u);
+    EXPECT_EQ(rs[4].data[0], 0x01);
+    EXPECT_EQ(rs[4].data[1], 0x03);
+    EXPECT_FALSE(p.in_escape());
+}
+
+// ---- Ctrl+A after a bare ESC starts a new chord, not ESC data ----
+// A pending lone ESC is superseded by any new input (on_keyboard_data clears
+// its orphan timer), so Ctrl+A must become the prefix instead of being glued
+// onto the ESC and forwarded: otherwise Ctrl+A Space after a stray ESC does not
+// toggle and Ctrl+A Ctrl+C does not quit.
+TEST(InputProcessorTest, CtrlAAfterBareEscStartsPrefix) {
+    InputProcessor p;
+    auto rs = feed(p, {0x1b, 0x01, 0x03});
+    EXPECT_FALSE(rs[0].forward);
+    // The ESC is superseded, not forwarded together with Ctrl+A.
+    EXPECT_FALSE(rs[1].forward);
+    EXPECT_TRUE(rs[2].forward);
+    ASSERT_EQ(rs[2].data.size(), 2u);
+    EXPECT_EQ(rs[2].data[0], 0x01);
+    EXPECT_EQ(rs[2].data[1], 0x03);
     EXPECT_FALSE(p.in_escape());
 }

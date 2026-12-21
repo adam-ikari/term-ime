@@ -2,6 +2,7 @@
 #include "util/utf8.hpp"
 #include "terminal/parser.hpp"
 #include "terminal/screen.hpp"
+#include "terminal/string_body.hpp"
 
 namespace {
 
@@ -244,6 +245,137 @@ TEST_F(Utf8Test, ParserWrapsInsteadOfSplittingWideChar) {
     EXPECT_EQ(screen.get(1, 0).ch, U'中');
 }
 
+// 8-bit C1 CSI (0x9B) is what a UTF-8 terminal sends as "ESC [": a child that
+// emits C1 instead of ESC[ (some ncurses terminfo entries use single-byte
+// sequences) must still get cursor moves and SGR applied, not printed as U+FFFD
+// garbage. Same for C1 DSR etc. through the shared CSI path.
+TEST_F(Utf8Test, ParserAcceptsC1Csi) {
+    Screen screen(4, 10);
+    Parser parser(screen);
+    feed(parser, "abc");
+    feed(parser, "\x9b" "2;3H");  // C1 CSI 2;3H = cursor to row 2, col 3
+    feed(parser, "X");
+    EXPECT_EQ(row_text(screen, 1), "  X       ");
+    feed(parser, "\x9b" "31m");  // C1 CSI 31m = red fg
+    feed(parser, "R");
+    EXPECT_EQ(screen.get(1, 3).ch, U'R');
+    EXPECT_EQ(screen.get(1, 3).fg, 1);
+}
+
+// ECMA-48 C1 controls arrive in UTF-8 terminals as two-byte sequences: the C1
+// code point encoded as UTF-8 (e.g. DCS 0x90 is C2 90). Only CSI was recognised,
+// so every other C1 string introducer was decoded as ordinary text and its
+// whole body -- including payloads meant to be swallowed -- was written to the
+// grid. A CJK title inside a C1 DCS/OSC must never reach the screen.
+TEST_F(Utf8Test, ParserSwallowsC1StringControls) {
+    Screen screen(2, 20);
+    Parser parser(screen);
+    feed(parser, "A");
+    feed(parser, "\xC2\x90");  // C1 DCS
+    feed(parser, "中");        // body: a CJK title, as real children send
+    feed(parser, "\x1b\\");   // ESC backslash is ST, terminates
+    feed(parser, "B");
+    EXPECT_EQ(row_text(screen, 0).substr(0, 2), "AB") << "DCS body leaked to the grid";
+
+    feed(parser, "\xC2\x9D");  // C1 OSC
+    feed(parser, "title");
+    feed(parser, "\x07");     // BEL terminates
+    feed(parser, "C");
+    EXPECT_EQ(row_text(screen, 0).substr(0, 3), "ABC") << "OSC body leaked to the grid";
+}
+
+// A UTF-8 continuation byte can be 0x9C, which is also the 8-bit ST: 东 is
+// E4 B8 9C. A byte-wise string body ends the OSC in the middle of the title and
+// the rest (八区) is written to the grid as text. Real terminals decode UTF-8
+// inside the string body (tmux verified), so a continuation byte stays body;
+// only a standalone 0x9C -- or C2 9C, the UTF-8 encoding of U+009C -- is ST.
+TEST_F(Utf8Test, ParserOscBodyDoesNotEndOnUtf8ContinuationByte) {
+    Screen screen(2, 20);
+    Parser parser(screen);
+    feed(parser, "\x1b]0;东八区\x07");  // OSC title, BEL-terminated
+    feed(parser, "X");
+    EXPECT_EQ(row_text(screen, 0).substr(0, 1), "X") << "title tail leaked to the grid";
+}
+
+// BEL ends OSC only. In DCS/SOS/PM/APC it is payload; a parser that ends the
+// string there writes the rest of the payload onto the grid (tmux swallows it
+// until ST, verified).
+TEST_F(Utf8Test, ParserBelDoesNotEndDcs) {
+    Screen screen(2, 20);
+    Parser parser(screen);
+    feed(parser, "\x1bPpayload\x07still-in-dcs\x1b\\");
+    feed(parser, "Z");
+    EXPECT_EQ(row_text(screen, 0).substr(0, 1), "Z") << "DCS tail after BEL leaked to the grid";
+}
+
+// ESC inside a string is not body: a real terminal ends the string and starts
+// a new escape sequence (tmux executes ESC [ ? 1049 h after an unterminated
+// OSC, verified). The shadow model must agree, or it silently swallows a
+// sequence the outer terminal is executing.
+TEST_F(Utf8Test, ParserEscInsideStringStartsANewSequence) {
+    Screen screen(2, 20);
+    Parser parser(screen);
+    feed(parser, "main");
+    feed(parser, "\x1b]0;unterminated\x1b[?1049h");  // no ST: ESC starts a new sequence
+    EXPECT_EQ(row_text(screen, 0), std::string(20, ' '))
+        << "the ?1049h after ESC was swallowed as OSC body";
+    feed(parser, "\x1b[?1049l");
+    EXPECT_EQ(row_text(screen, 0).substr(0, 4), "main");
+}
+
+TEST_F(Utf8Test, ParserUtf8EncodedStTerminatesString) {
+    Screen screen(2, 20);
+    Parser parser(screen);
+    feed(parser, "\x1b]0;title\xC2\x9C");  // UTF-8 ST, as a UTF-8 child sends it
+    feed(parser, "Y");
+    EXPECT_EQ(row_text(screen, 0).substr(0, 1), "Y") << "C2 9C was not ST";
+}
+
+// ---- StringBody: the scanner shared by Parser and the output filter ----
+
+TEST_F(Utf8Test, StringBodyKeepsUtf8ContinuationBytes) {
+    terminal::StringBody body;
+    body.begin(true);  // OSC
+    for (uint8_t b : {0xE4, 0xB8, 0x9C})  // 东: the last byte is also 8-bit ST
+        EXPECT_EQ(body.feed(b), terminal::StringBody::Event::Body) << "byte " << std::hex << int(b);
+    EXPECT_EQ(body.feed(0x07), terminal::StringBody::Event::Terminated);
+}
+
+TEST_F(Utf8Test, StringBodyRecognizesBothStForms) {
+    terminal::StringBody body;
+    body.begin(true);
+    EXPECT_EQ(body.feed(0x9C), terminal::StringBody::Event::Terminated);
+    body.begin(true);
+    EXPECT_EQ(body.feed(0xC2), terminal::StringBody::Event::Body);
+    EXPECT_EQ(body.feed(0x9C), terminal::StringBody::Event::Terminated);  // UTF-8 ST
+}
+
+TEST_F(Utf8Test, StringBodyBelOnlyEndsOsc) {
+    terminal::StringBody body;
+    body.begin(false);  // DCS
+    EXPECT_EQ(body.feed(0x07), terminal::StringBody::Event::Body);
+    body.begin(true);  // OSC
+    EXPECT_EQ(body.feed(0x07), terminal::StringBody::Event::Terminated);
+}
+
+TEST_F(Utf8Test, StringBodyKeepsFourByteSequences) {
+    terminal::StringBody body;
+    body.begin(true);  // OSC
+    for (uint8_t b : {0xF0, 0x9F, 0x98, 0x80})  // 😀
+        EXPECT_EQ(body.feed(b), terminal::StringBody::Event::Body) << "byte " << std::hex << int(b);
+    EXPECT_EQ(body.feed(0x07), terminal::StringBody::Event::Terminated);
+}
+
+TEST_F(Utf8Test, StringBodyReportsEscAndResyncsOnBadContinuation) {
+    terminal::StringBody body;
+    body.begin(true);
+    EXPECT_EQ(body.feed(0x1B), terminal::StringBody::Event::Escape);
+    body.begin(true);
+    EXPECT_EQ(body.feed(0xE4), terminal::StringBody::Event::Body);
+    EXPECT_EQ(body.feed(0x07), terminal::StringBody::Event::Terminated)
+        << "a bad continuation resyncs on BEL instead of swallowing it";
+}
+
 TEST_F(Utf8Test, ParserWrapAtBottomScrolls) {
     Screen screen(2, 3);
     Parser parser(screen);
@@ -251,6 +383,40 @@ TEST_F(Utf8Test, ParserWrapAtBottomScrolls) {
 
     EXPECT_EQ(row_text(screen, 0), "def");
     EXPECT_EQ(row_text(screen, 1), "g  ");
+}
+
+// ---- Parser: alternate screen ----
+TEST_F(Utf8Test, ParserAlternateScreenRestoresPrimary) {
+    Screen screen(3, 10);
+    Parser parser(screen);
+    feed(parser, "primary");
+    feed(parser, "\x1b[?1049h");  // enter alt: primary saved, alt cleared
+    EXPECT_EQ(row_text(screen, 0), "          ");
+    feed(parser, "ALT");
+    feed(parser, "\x1b[?1049l");  // leave alt: primary restored
+    EXPECT_EQ(row_text(screen, 0), "primary   ");
+}
+
+TEST_F(Utf8Test, AlternateScreenSurvivesResize) {
+    Screen screen(3, 10);
+    Parser parser(screen);
+    feed(parser, "abc");
+    feed(parser, "\x1b[?1049h");
+    screen.resize(2, 4);  // geometry changes while the alt screen is up
+    feed(parser, "xyz");
+    feed(parser, "\x1b[?1049l");
+    EXPECT_EQ(row_text(screen, 0), "abc ");
+}
+
+TEST_F(Utf8Test, PrivateMode1048SavesCursorOnly) {
+    Screen screen(2, 10);
+    Parser parser(screen);
+    feed(parser, "abc");
+    feed(parser, "\x1b[?1048h");  // save cursor at column 3
+    feed(parser, "\x1b[1;1H");    // home
+    feed(parser, "\x1b[?1048l");  // restore column 3
+    feed(parser, "X");
+    EXPECT_EQ(row_text(screen, 0), "abcX      ");
 }
 
 // ---- Screen: resize keeps content ----
@@ -271,6 +437,35 @@ TEST_F(Utf8Test, ScreenResizePreservesOverlap) {
     EXPECT_EQ(screen.get(0, 0).ch, U'X');
     EXPECT_EQ(screen.cursor_row(), 1);
     EXPECT_EQ(screen.cursor_col(), 2);
+}
+
+// ---- Screen: wide-pair boundaries at the right margin ----
+// A wide glyph written into the only column has no right half, so it is a left
+// half whose pair does not exist. Erasing it must not expand the range past the
+// margin (regression: ASan heap-buffer-overflow in erase_line).
+TEST_F(Utf8Test, ScreenEraseWideLeftAtLastColumnStaysInBounds) {
+    Screen screen(2, 1);
+
+    screen.put(U'中', 0, 0);
+    screen.erase_line(2, Pen{});
+    EXPECT_EQ(screen.get(0, 0).ch, U' ');
+
+    screen.put(U'中', 0, 0);
+    screen.erase_cells(0, 0, 1, Pen{});
+    EXPECT_EQ(screen.get(0, 0).ch, U' ');
+
+    screen.put(U'中', 0, 0);
+    screen.erase_display(2, Pen{});
+    EXPECT_EQ(screen.get(0, 0).ch, U' ');
+}
+
+// Writing a wide glyph over the left half of another pair retires the orphaned
+// right half one column further right; that column may not exist.
+TEST_F(Utf8Test, ScreenPutWideOverWideAtRightEdgeStaysInBounds) {
+    Screen screen(1, 2);
+    screen.put(U'中', 0, 1);  // left half in the last column, no right half
+    screen.put(U'字', 0, 0);  // would clear the orphan at column 2
+    EXPECT_EQ(screen.get(0, 0).ch, U'字');
 }
 
 // ---- Parser: SGR pen (16 colors) ----
@@ -320,6 +515,33 @@ TEST_F(Utf8Test, SgrBrightPaletteAndReverse) {
     feed(parser, "\x1b[49mT");  // bg back to default
     EXPECT_EQ(screen.get(0, 3).bg, 0);
     EXPECT_EQ(screen.get(0, 3).bg_bright, false);
+}
+
+TEST_F(Utf8Test, Ed3LeavesTheVisibleScreenAlone) {
+    Screen screen(2, 10);
+    Parser parser(screen);
+    feed(parser, "abc\x1b[3J");  // erase scrollback, not the screen
+    EXPECT_EQ(row_text(screen, 0), "abc       ");
+}
+
+TEST_F(Utf8Test, SgrItalicAndUnderline) {
+    Screen screen(2, 10);
+    Parser parser(screen);
+    feed(parser, "\x1b[3;4mX");
+    EXPECT_TRUE(screen.get(0, 0).italic);
+    EXPECT_TRUE(screen.get(0, 0).underline);
+
+    feed(parser, "\x1b[23;24mY");
+    EXPECT_FALSE(screen.get(0, 1).italic);
+    EXPECT_FALSE(screen.get(0, 1).underline);
+}
+
+TEST_F(Utf8Test, EraseKeepsItalicAndUnderlinePen) {
+    Screen screen(2, 10);
+    Parser parser(screen);
+    feed(parser, "\x1b[3;4m\x1b[K");  // erase the line with the attribute pen
+    EXPECT_TRUE(screen.get(0, 0).italic);
+    EXPECT_TRUE(screen.get(0, 0).underline);
 }
 
 TEST_F(Utf8Test, SgrMultipleParametersCombine) {
@@ -745,4 +967,196 @@ TEST_F(Utf8Test, NarrowingAcrossWidePairBlanksTheOrphan) {
     screen.resize(2, 1);                // cuts the pair at col 1
     EXPECT_EQ(screen.get(0, 0).wide, false);
     EXPECT_EQ(screen.get(0, 0).ch, U' ');
+}
+
+// ---- Scroll region (DECSTBM) ----
+
+TEST_F(Utf8Test, ScrollRegionKeepsRowsOutsideIt) {
+    Screen screen(4, 6);
+    Parser parser(screen);
+    // Rows 0 and 3 hold markers; the region is rows 1..2.
+    feed(parser, "\x1b[1;1HTOP");
+    feed(parser, "\x1b[4;1HBOT");
+    feed(parser, "\x1b[2;3r");  // region = rows 2..3 (1-based)
+    EXPECT_EQ(screen.scroll_top(), 1);
+    EXPECT_EQ(screen.scroll_bottom(), 2);
+    feed(parser, "\x1b[3;1H\x1b[3;1Hx\n\ny\n\nz");  // overfill the region
+    EXPECT_EQ(row_text(screen, 0).substr(0, 3), "TOP");
+    EXPECT_EQ(row_text(screen, 3).substr(0, 3), "BOT");
+}
+
+TEST_F(Utf8Test, LineFeedAtBottomMarginStaysInsideRegion) {
+    Screen screen(4, 6);
+    Parser parser(screen);
+    feed(parser, "\x1b[2;3r");  // region rows 1..2
+    feed(parser, "\x1b[3;1H");  // cursor on the region's bottom row
+    feed(parser, "\n");
+    EXPECT_EQ(screen.cursor_row(), 2);
+}
+
+TEST_F(Utf8Test, InsertAndDeleteLinesStayInsideRegion) {
+    Screen screen(4, 6);
+    Parser parser(screen);
+    feed(parser, "\x1b[1;1HAAAA");
+    feed(parser, "\x1b[2;1HBBBB");
+    feed(parser, "\x1b[3;1HCCCC");
+    feed(parser, "\x1b[4;1HDDDD");
+    feed(parser, "\x1b[2;3r");   // region rows 1..2
+    feed(parser, "\x1b[2;1H");   // inside the region
+    feed(parser, "\x1b[L");      // insert one line at row 1
+    EXPECT_EQ(row_text(screen, 1).substr(0, 4), "    ");
+    EXPECT_EQ(row_text(screen, 2).substr(0, 4), "BBBB");
+    EXPECT_EQ(row_text(screen, 3).substr(0, 4), "DDDD");
+    feed(parser, "\x1b[M");      // delete it again
+    EXPECT_EQ(row_text(screen, 1).substr(0, 4), "BBBB");
+    // CCCCC sat on row 2, the region's bottom margin, so it had already been
+    // scrolled out by the insert -- a blank is what a real terminal leaves too.
+    EXPECT_EQ(row_text(screen, 2).substr(0, 4), "    ");
+}
+
+TEST_F(Utf8Test, ResetScrollRegionRestoresFullScreen) {
+    Screen screen(4, 6);
+    Parser parser(screen);
+    feed(parser, "\x1b[2;3r");
+    feed(parser, "\x1b[r");  // no parameters: full screen again
+    EXPECT_EQ(screen.scroll_top(), 0);
+    EXPECT_EQ(screen.scroll_bottom(), 3);
+}
+
+TEST_F(Utf8Test, ZeroScrollRegionParametersMeanDefaults) {
+    Screen screen(4, 6);
+    Parser parser(screen);
+    feed(parser, "\x1b[2;3r");
+    feed(parser, "\x1b[3;4H");   // cursor row 2, col 3
+    feed(parser, "\x1b[0;0r");   // 0 reads as the default, not as row 0
+    EXPECT_EQ(screen.scroll_top(), 0);
+    EXPECT_EQ(screen.scroll_bottom(), 3);
+    EXPECT_EQ(screen.cursor_row(), 0);  // an applied DECSTBM homes
+    EXPECT_EQ(screen.cursor_col(), 0);
+}
+
+TEST_F(Utf8Test, InvalidScrollRegionLeavesMarginsAndCursorAlone) {
+    Screen screen(4, 6);
+    Parser parser(screen);
+    feed(parser, "\x1b[2;4r");  // region rows 1..3
+    feed(parser, "\x1b[3;3H");  // cursor row 2, col 2
+    feed(parser, "\x1b[4;2r");  // top >= bottom: a real terminal ignores it whole
+    EXPECT_EQ(screen.scroll_top(), 1);
+    EXPECT_EQ(screen.scroll_bottom(), 3);
+    EXPECT_EQ(screen.cursor_row(), 2);
+    EXPECT_EQ(screen.cursor_col(), 2);
+}
+
+TEST_F(Utf8Test, ShrinkingClampsScrollRegion) {
+    Screen screen(4, 6);
+    Parser parser(screen);
+    feed(parser, "\x1b[2;4r");  // region rows 1..3
+    screen.resize(2, 6);
+    EXPECT_LE(screen.scroll_bottom(), 1);
+    EXPECT_EQ(screen.scroll_top(), 0);
+}
+
+// ---- DSR/CPR replies from the shadow model ----
+
+TEST_F(Utf8Test, CursorPositionReportIsOneBased) {
+    Screen screen(4, 10);
+    Parser parser(screen);
+    feed(parser, "\x1b[3;5H\x1b[6n");
+    EXPECT_EQ(parser.take_reply(), "\x1b[3;5R");
+    EXPECT_EQ(parser.take_reply(), "");  // consumed once
+}
+
+TEST_F(Utf8Test, StatusReportAnswersFive) {
+    Screen screen(2, 10);
+    Parser parser(screen);
+    feed(parser, "\x1b[5n");
+    EXPECT_EQ(parser.take_reply(), "\x1b[0n");
+}
+
+TEST_F(Utf8Test, CprIsRegionRelativeInOriginMode) {
+    Screen screen(6, 10);
+    Parser parser(screen);
+    feed(parser, "\x1b[2;5r");   // region rows 1..4 (0-based)
+    feed(parser, "\x1b[?6h");    // origin mode on: CUP 1;1 -> region top
+    feed(parser, "\x1b[2;3H\x1b[6n");
+    // Origin mode is region-relative by definition: CUP 2 is the second row
+    // of the region, i.e. absolute row 2, reported back as 2;3.
+    EXPECT_EQ(parser.take_reply(), "\x1b[2;3R");
+    // Turning origin mode off homes the cursor, as on a real terminal, so the
+    // next report is 1;1 rather than the old position.
+    feed(parser, "\x1b[?6l");
+    feed(parser, "\x1b[6n");
+    EXPECT_EQ(parser.take_reply(), "\x1b[1;1R");
+}
+
+TEST_F(Utf8Test, CprClampsToScrollRegionInOriginMode) {
+    Screen screen(6, 10);
+    Parser parser(screen);
+    // Origin mode first: it resets the region, so the region is set after it.
+    feed(parser, "\x1b[?6h");
+    feed(parser, "\x1b[2;5r");
+    feed(parser, "\x1b[99;1H\x1b[6n");  // beyond the region
+    // Clamped to the region's bottom margin (absolute row 4 = region row 4).
+    EXPECT_EQ(parser.take_reply(), "\x1b[4;1R");
+}
+
+TEST_F(Utf8Test, OriginModeIsNotSetByTheOuterLayout) {
+    // term-ime sets DECOM on the outer terminal for a top bar; the shadow
+    // model only follows the child's own stream.
+    Screen screen(3, 10);
+    Parser parser(screen);
+    EXPECT_FALSE(parser.origin_mode());
+    feed(parser, "\x1b[?6h");
+    EXPECT_TRUE(parser.origin_mode());
+}
+
+// ---- Origin mode resets a running scroll region ----
+
+TEST_F(Utf8Test, OriginModeResetsRegionToWholeScreen) {
+    Screen screen(6, 10);
+    Parser parser(screen);
+    feed(parser, "\x1b[2;5r");  // region rows 1..4
+    feed(parser, "\x1b[?6h");   // DECOM: the region is reset to the full screen
+    EXPECT_EQ(screen.scroll_top(), 0);
+    EXPECT_EQ(screen.scroll_bottom(), 5);
+    // CUP now addresses the whole screen, so row 5 is reachable.
+    feed(parser, "\x1b[5;1H");
+    EXPECT_EQ(screen.cursor_row(), 4);
+}
+
+// ---- Nested alternate screen: the primary must still be restored ----
+TEST_F(Utf8Test, NestedAlternateScreenRestoresPrimary) {
+    Screen screen(3, 10);
+    Parser parser(screen);
+    feed(parser, "P");            // primary content
+    feed(parser, "\x1b[?1049h");  // enter alt (1049 clears)
+    feed(parser, "A");
+    feed(parser, "\x1b[?1049h");  // a second enter: one alt buffer, not a stack
+    feed(parser, "B");
+    feed(parser, "\x1b[?1049l");  // first exit restores the primary (as xterm)
+    EXPECT_EQ(screen.get(0, 0).ch, U'P')
+        << "nested enter overwrote the saved primary; first exit restored alt leftovers";
+    feed(parser, "\x1b[?1049l");  // second exit is a no-op
+    EXPECT_EQ(screen.get(0, 0).ch, U'P');
+}
+
+// ---- utf8 helpers: ends and invalid input ----
+
+TEST_F(Utf8Test, DecodePastEndReturnsNul) {
+    const uint8_t data[] = {'A'};
+    size_t pos = 1;
+    EXPECT_EQ(utf8::decode(data, 1, pos), U'\0');
+    EXPECT_EQ(pos, 1u) << "a refused decode must not consume anything";
+}
+
+TEST_F(Utf8Test, EncodeRejectsInvalidScalars) {
+    EXPECT_EQ(utf8::encode(0), " ");
+    EXPECT_EQ(utf8::encode(char32_t(0x110000)), " ");
+}
+
+TEST_F(Utf8Test, StringWidthSkipsInvalidBytes) {
+    std::string s = "a";
+    s.push_back(static_cast<char>(0xFF));  // invalid lead byte
+    s += "中";
+    EXPECT_EQ(utf8::string_width(s), 1 + 2);
 }

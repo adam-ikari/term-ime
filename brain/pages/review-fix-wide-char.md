@@ -5,7 +5,7 @@ category: decision
 status: active
 tags: [parser, renderer, review, wide-char]
 created: "2026-09-18T06:01:51"
-updated: "2026-10-10T18:33:04"
+updated: "2026-12-18T20:11:35"
 ---
 
 <!-- compiled_truth -->
@@ -61,4 +61,16 @@ tests/test_utf8.cpp 新增宽字符右半格/参数化光标/Tab 用例;test_inp
   kind: evidence
   summary: "约束 1 现在有 e2e 覆盖：tests/test_wide_pair.py 在真 PTY 里驱动 shell 打印 你好，再用 \\b 把窄字符压到右半格（以及 \\b + ESC[K 从右半格擦除），然后开设置面板整屏覆盖、按 ESC 关闭触发 redraw_shell，断言重绘帧里 Z 画得出来且 好 不再出现、擦除后 好 消失而 你 保留。判别力：对仅回退 src/terminal/screen.cpp 的二进制 1/4 通过，对修复后 4/4。原始输出层看不到这个缺陷——parser 重放字节，缺陷只在重绘时暴露，所以本用例必须走「覆盖层→关闭」这条路径。"
   source: 2026-10-11
+  affects: [review-fix-wide-char]
+
+- time: 2026-12-11T08:44:47
+  kind: evidence
+  summary: "边界补齐：宽字符左半落在最后一列时没有右半格，expand_wide_range 不再把 last 推出右边（旧代码在 1 列终端上 erase_line 写 grid_[row][cols]，ASan 报 heap-buffer-overflow）；Screen::put 清理孤儿右半格前也加了 col+2 < cols 上界。复现：Screen(2,1).put(U'中',0,0) 后 erase_line(2)；tests/test_utf8.cpp 新增两个边界用例。"
+  source: "2026-12-11 src 全量评审修复轮"
+  affects: [review-fix-wide-char]
+
+- time: 2026-12-18T20:11:35
+  kind: evidence
+  summary: "2026-12-18：新增 fuzz-screen（tests/fuzz_screen.cpp，ctest 名 fuzz-screen）后立即发现一个真缺陷：pop_alternate() 无条件调用 resize(rows, cols)，而同尺寸 resize 仍走「收窄时抹掉最后一列宽字符左半」的修复逻辑，把右边界合法的孤立左半（直接 put 未放下右半）抹成空格，alt screen 往返因此丢内容。修法：resize 在同尺寸时直接返回（dd077a4）。fuzzer 另检查每步几何/光标/滚动区/宽字符配对，并做平衡 push/pop 的逐格往返断言。"
+  source: "本次巡检：fuzz-screen 首跑 seed=3"
   affects: [review-fix-wide-char]

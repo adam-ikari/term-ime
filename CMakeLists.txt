@@ -29,13 +29,22 @@ if(ENABLE_ASAN)
 endif()
 if(ENABLE_UBSAN)
     message(STATUS "Enabling UndefinedBehaviorSanitizer")
-    add_compile_options(-fsanitize=undefined -fno-omit-frame-pointer -g)
-    add_link_options(-fsanitize=undefined)
+    # vptr is off: the vendored leveldb archive is built without the RTTI the
+    # check needs, so librime's level_db.cc.o ends up referencing
+    # `typeinfo for leveldb::DB` and the test binaries fail to link.
+    add_compile_options(-fsanitize=undefined -fno-sanitize=vptr -fno-omit-frame-pointer -g)
+    add_link_options(-fsanitize=undefined -fno-sanitize=vptr)
 endif()
 
 # ============================================================
 # Dependencies
 # ============================================================
+# The install tree is the application, not a development SDK: the vendored
+# UI/test libraries must not drop their headers, archives and pkg-config files
+# next to our binary. spdlog and json already default to no-install as
+# subprojects; ftxui and googletest default to install, so turn them off.
+set(FTXUI_ENABLE_INSTALL OFF CACHE BOOL "" FORCE)
+set(INSTALL_GTEST OFF CACHE BOOL "" FORCE)
 add_subdirectory(deps/ftxui)
 add_subdirectory(deps/spdlog)
 add_subdirectory(deps/json)
@@ -179,9 +188,9 @@ target_compile_definitions(utf8proc PRIVATE UTF8PROC_STATIC)
 add_library(term-ime-lib STATIC
     src/ime/engine.cpp
     src/ime/rime_engine.cpp
+    src/ime/rime_data.cpp
     src/ime/language.cpp
     src/util/utf8.cpp
-    src/util/logger.cpp
     src/util/i18n.cpp
 )
 
@@ -218,6 +227,7 @@ add_library(term-terminal STATIC
     src/terminal/pty.cpp
     src/terminal/screen.cpp
     src/terminal/parser.cpp
+    src/terminal/child_output_filter.cpp
     src/ui/renderer.cpp
     src/ui/jsx.cpp
     src/ui/components.cpp
@@ -278,7 +288,14 @@ target_link_libraries(term-ime
 # Fully static single-file executable: link glibc/libstdc++/libgcc statically too,
 # so the binary has zero runtime shared-library deps (only the dynamic loader).
 # forkpty (libutil) is part of static glibc, so -lutil resolves to libutil.a.
-target_link_options(term-ime PRIVATE -static -Wl,--gc-sections)
+# Sanitizers bring their own runtime and cannot be linked into a fully static
+# executable ("cannot specify -static with -fsanitize=address"), so the
+# instrumented build stays dynamic; release keeps the single-file static link.
+if(ENABLE_ASAN OR ENABLE_UBSAN)
+    target_link_options(term-ime PRIVATE -Wl,--gc-sections)
+else()
+    target_link_options(term-ime PRIVATE -static -Wl,--gc-sections)
+endif()
 
 # Strip the release binary: symbol/debug tables are ~1.2M of the 5.4M output and
 # serve no runtime purpose (5.4M -> 4.2M). User crash reports land on the
@@ -304,6 +321,17 @@ endif()
 install(TARGETS term-ime
     RUNTIME DESTINATION bin
 )
+
+# `ti` is the primary command name (README); the release tarball ships both
+# names but this install path only shipped term-ime, so a cmake --install user
+# never got the documented short command. Relative symlink so the tree stays
+# relocatable; DESTDIR is honoured for packagers.
+install(CODE [[
+    set(link "$ENV{DESTDIR}${CMAKE_INSTALL_PREFIX}/bin/ti")
+    file(REMOVE "${link}")
+    file(CREATE_LINK term-ime "${link}" SYMBOLIC)
+    message(STATUS "Installing: ${link}")
+]])
 
 install(DIRECTORY data/translations DESTINATION share/term-ime)
 
@@ -403,12 +431,21 @@ add_executable(term-ime-tests
     tests/test_pty.cpp
     tests/test_pty_stall.cpp
     tests/test_event_loop.cpp
+    tests/test_language.cpp
+    tests/test_child_output_filter.cpp
+    tests/test_rime_engine.cpp
     tests/test_rime_data.cpp
+    tests/test_renderer_filter.cpp
+    tests/test_key_classification.cpp
 )
 
 target_link_libraries(term-ime-tests
     PRIVATE term-ime-lib
     PRIVATE term-core
+    # test_renderer_filter.cpp includes ui/renderer.hpp, whose FTXUI types are
+    # only headers until linked.
+    PRIVATE ftxui::dom
+    PRIVATE ftxui::screen
     PRIVATE GTest::gtest
     PRIVATE GTest::gtest_main
 )
@@ -440,6 +477,22 @@ target_link_libraries(test-settings
     PRIVATE ftxui::screen
 )
 
+# Settings panel rendering: the panel is 19 rows by design, so a short
+# terminal used to clip it (and the focused row could fall off-screen). This
+# renders at 20 and at 12/15 rows for every focus index.
+add_executable(test-settings-render
+    tests/test_settings_render.cpp
+)
+
+target_link_libraries(test-settings-render
+    PRIVATE term-terminal
+    PRIVATE term-core
+    PRIVATE term-ime-lib
+    PRIVATE spdlog::spdlog
+    PRIVATE ftxui::dom
+    PRIVATE ftxui::screen
+)
+
 # Input processor end-to-end test
 add_executable(test-input-e2e
     tests/test_input_e2e.cpp
@@ -454,12 +507,65 @@ target_link_libraries(test-input-e2e
 include(GoogleTest)
 gtest_discover_tests(term-ime-tests)
 
-# The three checks above are hand-rolled programs (own main(), non-zero exit on
-# failure), so gtest_discover_tests does not apply — but they still have to be
+# The hand-rolled checks above are programs with their own main() (non-zero exit
+# on failure), so gtest_discover_tests does not apply — but they still have to be
 # registered, or a local `ctest` silently skips them. ci.yml runs each binary by
 # hand, which is why CI stayed green while the panel row-budget checks never
 # appeared in `ctest -N`.
 add_test(NAME ui-jsx COMMAND test-ui-jsx)
 add_test(NAME settings COMMAND test-settings)
+add_test(NAME settings-render COMMAND test-settings-render)
 add_test(NAME input-e2e COMMAND test-input-e2e)
+
+# `ti --help` must print usage and exit 0 without a TTY. Before, it was taken
+# as a config path and started a terminal session.
+add_test(NAME cli-help COMMAND term-ime --help)
+set_tests_properties(cli-help PROPERTIES PASS_REGULAR_EXPRESSION "用法")
+
+# The release tarball must pack reproducibly (same content, refreshed mtimes,
+# same hash). tools/pack-release.sh is what release.yml and ci.yml call.
+add_test(NAME pack-release COMMAND ${CMAKE_SOURCE_DIR}/tests/test_pack_release.sh)
+
+# install.sh must eat the sidecar pack-release.sh writes (it verifies from the
+# extraction dir); a prefixed name broke every fresh install from v1.3.1.
+add_test(NAME install-sidecar COMMAND ${CMAKE_SOURCE_DIR}/tests/test_install_sidecar.sh)
+
+# The customer-facing third-party manifest and the shipped LICENSES/ must agree
+# in both directions.
+add_test(NAME licenses-manifest COMMAND ${CMAKE_SOURCE_DIR}/tests/test_licenses_manifest.sh)
+
+# Deterministic parser fuzzer: random byte streams split at random feed()
+# boundaries, with resizes, checking geometry/cursor/grid invariants. The
+# sanitizer job is where it earns its keep (ASan turns a bad grid index into a
+# report); the Release run is the fast regression.
+add_executable(fuzz-parser tests/fuzz_parser.cpp)
+target_link_libraries(fuzz-parser PRIVATE term-terminal)
+add_test(NAME fuzz-parser COMMAND fuzz-parser)
+
+# Keyboard state machine fuzzer: biased byte streams through InputProcessor,
+# with invariants (lone implies in_escape, forward implies data, bounded
+# escape buffer, every state flushable, Ctrl+A Space always toggles).
+add_executable(fuzz-input tests/fuzz_input.cpp)
+target_link_libraries(fuzz-input PRIVATE term-core)
+add_test(NAME fuzz-input COMMAND fuzz-input)
+
+# Config loader fuzzer: one corrupted key at a time must not discard the
+# others, sanitized fields stay in range, save/load round-trips, garbage bytes
+# never throw.
+add_executable(fuzz-config tests/fuzz_config.cpp)
+target_link_libraries(fuzz-config PRIVATE term-core)
+add_test(NAME fuzz-config COMMAND fuzz-config)
+
+# Screen grid fuzzer: random public-API operations plus an alt-screen
+# push/pop round trip, checking geometry/cursor/scroll-region/cell invariants
+# after every step.
+add_executable(fuzz-screen tests/fuzz_screen.cpp)
+target_link_libraries(fuzz-screen PRIVATE term-terminal)
+add_test(NAME fuzz-screen COMMAND fuzz-screen)
+
+# Settings panel state machine fuzzer: focus/selection indices stay in range
+# under arbitrary key values, and settings_apply() leaves a usable config.
+add_executable(fuzz-settings tests/fuzz_settings.cpp)
+target_link_libraries(fuzz-settings PRIVATE term-core ftxui::dom ftxui::screen)
+add_test(NAME fuzz-settings COMMAND fuzz-settings)
 

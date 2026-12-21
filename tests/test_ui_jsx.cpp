@@ -1,9 +1,12 @@
 #include "ui/jsx.hpp"
 #include "ui/components.hpp"
 #include "util/i18n.hpp"
+#include "util/utf8.hpp"
 #include "ime/engine.hpp"
+#include <cstdint>
 #include <ftxui/screen/screen.hpp>
 #include <iostream>
+#include <string>
 #include <vector>
 
 using namespace ui;
@@ -174,11 +177,11 @@ int main() {
     const std::string quiet = render_hint(false, false);
 
     // Geometry: the arrows flank the CANDIDATE run, not the ends of the line.
-    // Not all three candidates fit once both slots' columns are taken (the third
-    // text is wider), so "the last candidate" is the count the bar itself fits —
-    // asking for "3." would assert on a column that was never drawn.
+    // All three candidates fit at 46 cols with both slots reserved; the item
+    // overhead used to be counted as 6 columns (a bracketed selected form that
+    // CandidateItem no longer draws), which hid the third one.
     const int fit_count = ui::FitCandidateBar(46 - ui::page_hint_width(), "拼", "ni hao", candidates, 9).count;
-    expect_eq("2 of 3 candidates fit at 46 cols with the slots reserved", std::to_string(fit_count), "2");
+    expect_eq("3 of 3 candidates fit at 46 cols with the slots reserved", std::to_string(fit_count), "3");
     const std::string last_marker = std::to_string(fit_count) + ".";
     const size_t before_item = row.find("‹");
     const size_t first_item = row.find("1.");
@@ -201,6 +204,136 @@ int main() {
     for (size_t at; (at = blanked.find("›")) != std::string::npos;)
         blanked.replace(at, 3, " ");
     expect_eq("candidates keep their columns when the arrows leave", blanked, quiet);
+
+    // Test 9: deterministic layout fuzz. The bar is the one place a candidate
+    // list becomes a single line of cells, so whatever the width and whatever
+    // the texts (CJK, emoji, combining marks), the rendered row must never be
+    // wider than the terminal, must draw exactly the prefix FitCandidateBar
+    // decided on, and must be deterministic. The 10/20/30-column e2e cases
+    // cannot enumerate the boundaries this walks.
+    std::cout << "Test 9: MainBar Layout Fuzz\n";
+    struct Rng {
+        uint64_t s;
+        uint64_t next() {
+            s ^= s << 13;
+            s ^= s >> 7;
+            s ^= s << 17;
+            return s;
+        }
+        unsigned below(unsigned n) { return n ? static_cast<unsigned>(next() % n) : 0; }
+    } rng{0x9e3779b97f4a7c15ULL};
+    const std::vector<std::u32string> pool = {U"", U"你", U"你好", U"你好世界", U"a", U"abcde",
+                                              U"中a文b", U"😀", U"😀你", U"e\u0301", U"ＡＢＣ",
+                                              U"한", U"𠀀", U"长词长词长词长词长词"};
+    auto to_utf8 = [](const std::u32string& s) {
+        std::string out;
+        for (char32_t ch : s)
+            out += utf8::encode(ch);
+        return out;
+    };
+    auto render_row = [](const MainBarProps& props, int width) {
+        auto screen = ftxui::Screen::Create(ftxui::Dimension::Fixed(width), ftxui::Dimension::Fixed(1));
+        ftxui::Render(screen, MainBar(props));
+        std::string row = strip_sgr(screen.ToString());
+        const size_t nl = row.find('\n');
+        return nl == std::string::npos ? row : row.substr(0, nl);
+    };
+    int fuzz_failures = 0;
+    auto expect_true = [&](const char* what, bool ok, int width, int iter) {
+        if (!ok) {
+            std::cout << "  FAIL " << what << " (width " << width << ", iter " << iter << ")\n";
+            ++fuzz_failures;
+        }
+    };
+    for (int iter = 0; iter < 500; ++iter) {
+        const int width = 1 + static_cast<int>(rng.below(160));
+        std::vector<Candidate> cs;
+        const int n = static_cast<int>(rng.below(12));
+        for (int i = 0; i < n; ++i) {
+            Candidate c;
+            c.text = pool[rng.below(static_cast<unsigned>(pool.size()))] +
+                     std::u32string(1, static_cast<char32_t>(U'0' + i % 10));
+            c.code = "x";
+            cs.push_back(c);
+        }
+        const std::string buffer(rng.below(8), 'a');
+        const std::string mode = rng.below(2) ? "拼" : "EN";
+        const int max_items = 1 + static_cast<int>(rng.below(9));
+        const bool show_mode = rng.below(2) != 0;
+        const MainBarProps props{.mode = mode,
+                                 .lang_name = "",
+                                 .candidates = cs,
+                                 .selected = 0,
+                                 .buffer = buffer,
+                                 .term_width = width,
+                                 .max_items = max_items,
+                                 .page_prev = rng.below(2) != 0,
+                                 .page_next = rng.below(2) != 0,
+                                 .show_mode_indicator = show_mode};
+
+        const std::string row = render_row(props, width);
+        expect_true("row fits the terminal", utf8::string_width(row) <= width, width, iter);
+        expect_true("render is deterministic", render_row(props, width) == row, width, iter);
+
+        // The displayed set is the selectable set: every candidate the fit
+        // keeps with full text must appear in the row, in order.
+        const CandidateBarFit fit = FitCandidateBar(std::max(1, width - page_hint_width()), mode, buffer,
+                                                    cs, max_items, show_mode);
+        expect_true("fit count within list", fit.count >= 0 && fit.count <= static_cast<int>(cs.size()),
+                    width, iter);
+        if (fit.text_cols == 0) {
+            size_t at = 0;
+            for (int i = 0; i < fit.count; ++i) {
+                const std::string text = to_utf8(cs[static_cast<size_t>(i)].text);
+                const size_t pos = row.find(text, at);
+                expect_true("drawn candidate is in the row, in order", pos != std::string::npos, width, iter);
+                if (pos == std::string::npos)
+                    break;
+                at = pos + text.size();
+            }
+        }
+
+        // More width never shows fewer candidates.
+        const CandidateBarFit wider = FitCandidateBar(std::max(1, width + 1 - page_hint_width()), mode, buffer,
+                                                      cs, max_items, show_mode);
+        expect_true("fit count is monotone in width", wider.count >= fit.count, width, iter);
+    }
+    if (fuzz_failures == 0)
+        std::cout << "  500 random layouts clean\n";
+    g_failures += fuzz_failures;
+
+    // Test 10: degenerate geometry. The fuzz above only generates legal inputs;
+    // these clamps are the ones a caller with an unset config or a 0-width tty
+    // hits. Each assertion compares against the clamped equivalent, so it
+    // fails if the clamp disappears.
+    std::cout << "Test 10: Geometry Clamps\n";
+    expect_eq("width 0 behaves as 80",
+              std::to_string(ui::FitCandidateBar(0, "拼", "ni", candidates, 9).count),
+              std::to_string(ui::FitCandidateBar(80, "拼", "ni", candidates, 9).count));
+    expect_eq("max_items 0 behaves as 1",
+              std::to_string(ui::FitCandidateBar(80, "拼", "ni", candidates, 0).count),
+              std::to_string(ui::FitCandidateBar(80, "拼", "ni", candidates, 1).count));
+    std::vector<Candidate> many;
+    for (int i = 0; i < 12; ++i) {
+        Candidate c;
+        c.text = U"a";
+        c.code = "x";
+        many.push_back(c);
+    }
+    expect_eq("max_items 99 still caps at 9 (single-digit selector)",
+              std::to_string(ui::FitCandidateBar(200, "拼", "ni", many, 99).count), "9");
+    auto render_main = [&](int term_w) {
+        auto bar = MainBar({.mode = "拼",
+                            .lang_name = "",
+                            .candidates = candidates,
+                            .selected = 0,
+                            .buffer = "ni hao",
+                            .term_width = term_w});
+        auto screen = ftxui::Screen::Create(ftxui::Dimension::Fixed(80), ftxui::Dimension::Fixed(1));
+        ftxui::Render(screen, bar);
+        return strip_sgr(screen.ToString());
+    };
+    expect_eq("MainBar width 0 renders like 80", render_main(0), render_main(80));
 
     if (g_failures)
         std::cout << g_failures << " check(s) FAILED\n";

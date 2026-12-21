@@ -2,7 +2,13 @@
 
 本文件记录用 **term-debug-mcp**(`mcp__tui-debug__*` 工具)驱动 term-ime 做 monkey 测试的方法与发现。测试通过 `tui_start` 启动真实 term-ime 进程,用 `tui_key`/`tui_type` 发送按键,用 `tui_grid`(结构化 24×80 字符网格)、`tui_alive`(进程存活/退出码)、`tui_cursor` 做断言。
 
-序列模型与重放在 `tests/monkey_sequences.py`(Action 数据类、加权生成器、P1–P6 定向探测序列、JSONL 日志/replay)。
+序列模型与重放在 `tests/monkey_sequences.py`(Action 数据类、加权生成器、P1–P7 定向探测序列、JSONL 日志/replay)。
+
+> 现在的主要跑法是命令行等价驱动：`python3 tests/fuzz_drive.py [rounds] [steps] [seed]`
+> 导入同一份动作模型，跑全部定向探针与带期望输出的断言用例，并检查存活/关停。
+> 在 ASan 构建上跑时加 `FUZZ_REUSE_HOME=1` 复用预热的 HOME（否则首次部署慢过探针窗口，
+> 每轮都会误报 no repaint）。它不进 CI（一轮要付 librime 部署时间），详见 TESTING.md 第 2 节。
+> 下面用 term-debug-mcp 的方法保留为当时的记录。
 
 ## 运行方式
 
@@ -13,7 +19,7 @@
 ## 不变量
 
 - **INV-1 无崩溃**:`tui_alive` → `alive==true && exit_code is null`。
-- **INV-2 状态栏可见**(设置面板关闭时):`tui_grid` 末行恰含 `[EN]` 或 `[中文]` 之一。
+- **INV-2 状态栏可见**(设置面板关闭时):`tui_grid` 末行恰含 `[EN]` 或 `[拼]` 之一。
 - **INV-3 可复位**:发 `reset_sequence()`(lone Esc → Ctrl+A+Space 至 EN → Backspace×5 → Esc)后,末行==`[EN]` 且无候选栏。
 - **INV-4 设置面板可达且能干净关闭**:Ctrl+A+s 开 → Tab 关(末行重现模式指示)。
 - **INV-5 英文模式透传不丢输入**:EN 模式输 `echo hi`+Enter,网格应含 `echo hi`。
@@ -59,7 +65,7 @@
 
 ### F3 [重要·交互不一致] 设置面板按 ESC 不关闭,需按两次;与 UI 提示不符 ✅ 已修复
 
-**复现**(P3):`Ctrl+A+s` 开设置 → 按一次 `ESC` → `tui_grid` 仍显示完整设置面板(标题 `设置`、`关闭` 按钮等)→ 再按一次 `ESC` → 面板才关闭(末行重现 `[中文]`)。对照:`Tab` 一次即关。
+**复现**(P3):`Ctrl+A+s` 开设置 → 按一次 `ESC` → `tui_grid` 仍显示完整设置面板(标题 `设置`、`关闭` 按钮等)→ 再按一次 `ESC` → 面板才关闭(末行重现 `[拼]`)。对照:`Tab` 一次即关。
 
 **观测**(第一次 ESC 后的 `tui_grid`,第 3–19 行仍完整显示面板):
 ```
@@ -101,7 +107,7 @@
 
 **观测**:5 个 seed 全部 `exit=0`(进程未中途退出)。INV-1(无崩溃)在概率性输入下成立。
 
-**结论**:已知的 F1–F4 均为**确定性**的状态/体验问题(需特定半引导序列触发),纯随机输入未触发崩溃或数据竞争崩溃。monkey test 的价值在于:随机游走守住"无崩溃"底线,定向探测(P1–P3、P6)暴露体验问题。
+**结论**:已知的 F1–F4 均为**确定性**的状态/体验问题(需特定半引导序列触发),纯随机输入未触发崩溃或数据竞争崩溃。monkey test 的价值在于:随机游走守住"无崩溃"底线,定向探测(P1–P3、P6、P7)暴露体验问题。
 
 ---
 

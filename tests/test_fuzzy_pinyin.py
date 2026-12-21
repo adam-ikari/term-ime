@@ -359,9 +359,94 @@ def run_escape_sequence_case():
         back = s.bar()
         check("escape: Up pages back", back == first,
               "%s vs %s" % (first[:3], back[:3]))
+
+        # A modified key (Ctrl-Up) is not a paging key: the IME must leave the
+        # composition alone -- it used to be classified as "not paging" and
+        # then swallowed.
+        s.send(b"\x1b[1;5A")
+        time.sleep(1.2)
+        modified = s.bar()
+        check("escape: Ctrl-Up leaves the composition alone",
+              bool(modified) and modified[0] == first[0], "%s -> %s" % (first[:1], modified[:1]))
     finally:
         s.close()
 
+
+def run_modified_key_case():
+    """A non-paging key sequence must reach the child whole while composing.
+
+    ESC[1;5A (Ctrl-Up) is a completed CSI, but sequence_paging_direction() only
+    knows the plain arrows and PageUp/PageDown. The composing branch used to
+    treat "not paging" as "not mine to forward", so the whole sequence vanished
+    -- the child never saw a keypress it was waiting for.
+    """
+    s = Session([])
+    try:
+        if not s.wait_for(r"\[EN\]|\[拼\]", seconds=120.0):
+            check("modified: ready", False)
+            return
+        s.send(b"\x01 ")
+        s.wait_for(r"\[拼\]", seconds=8.0)
+        s.send(b"ni")
+        time.sleep(1.2)
+        s.read(0.3)
+        # Raw mode + od: the child reads exactly the six bytes of ESC[1;5A and
+        # prints them, which the pty echo (interleaved with dash's own parsing
+        # of the sequence) cannot hide.
+        # English mode: the IME must not turn the command line's letters into
+        # a composition (that is what swallowed the earlier probe's output).
+        s.send(b"\x01 ")
+        time.sleep(0.5)
+        # od, not hexdump (not installed everywhere); raw mode so it reads
+        # exactly six bytes instead of waiting for a line.
+        s.send(b"stty -icanon -echo; od -An -tx1 -N 6; stty icanon echo\r")
+        time.sleep(1.0)
+        s.read(0.3)
+        s.send(b"\x1b[1;5A")
+        raw = b""
+        # Hex row: a torn forward would show only "35 41" at the end.
+        want = b"1b 5b 31 3b 35 41"
+        end_time = time.time() + 8.0
+        while want not in raw and time.time() < end_time:
+            raw += s.read(0.5)
+        check("modified: Ctrl-Up reached the child whole", want in raw, repr(raw[-60:]))
+    finally:
+        s.close()
+
+def run_control_sequence_case():
+    """Mode-setting sequences reach the child while composing.
+
+    Bracketed paste (ESC[200~) and mouse reporting (ESC[<...M) are how full-
+    screen programs and paste-aware shells talk to the terminal. They are
+    private-mode CSI sequences, not keys, so the IME must not claim or drop
+    them -- a composing user should still be able to paste or click.
+    """
+    s = Session([])
+    try:
+        if not s.wait_for(r"\[EN\]|\[拼\]", seconds=120.0):
+            check("control: ready", False)
+            return
+        s.send(b"\x01 ")
+        s.wait_for(r"\[拼\]", seconds=8.0)
+        s.send(b"ni")
+        time.sleep(1.2)
+        s.send(b"\x1b")               # cancel: the IME must not eat the od command's letters
+        time.sleep(0.6)
+        s.send(b"\x01 ")              # 英文
+        time.sleep(0.5)
+        for name, seq, want in [
+            ("mouse report", b"\x1b[<0;5;5M", b"1b 5b 3c 30 3b 35 3b 35 4d"),
+            ("bracketed paste start", b"\x1b[200~", b"1b 5b 32 30 30 7e"),
+        ]:
+            s.send(b"stty -icanon -echo; od -An -tx1 -N %d; stty icanon echo\r" % len(seq))
+            time.sleep(1.0)
+            s.read(0.4)
+            s.send(seq)
+            time.sleep(1.0)
+            raw = s.read(1.0)
+            check(f"control: {name} reached the child", want in raw, repr(raw[-40:]))
+    finally:
+        s.close()
 
 def run_resize_case():
     """A resize must re-fit the candidate bar to the new width, mid-composition.
@@ -534,6 +619,42 @@ def run_unswallowed_digit_case():
         s.close()
 
 
+def run_coalesced_digit_case():
+    """A digit in the SAME batch that starts a composition must still select.
+
+    Two keys coalesced in one read (paste, or a busy app catching up) reach
+    on_keyboard_data() as one batch, but the candidate window is only
+    re-derived when the batch ends. The digit used to consult the previous
+    frame's slot count -- 0 before the first composition -- decide it was not a
+    selector, and leak to the shell: "n1" left a stray "1" on the command line
+    while `n` was still composing.
+
+    Discriminator: run the line. A leaked digit executes "1" ("1: not found");
+    a selected candidate executes the committed word instead.
+    """
+    s = Session([])
+    try:
+        if not s.wait_for(r"\[EN\]|\[拼\]", seconds=120.0):
+            check("coalesced digit: ready", False)
+            return
+        s.send(b"\x01 ")                  # 中文
+        s.wait_for(r"\[拼\]", seconds=8.0)
+        s.send(b"n1")                     # one write: composition starts, digit follows
+        time.sleep(1.2)
+        s.send(b"\x1b")                   # drop any remaining composition
+        time.sleep(0.8)
+        s.send(b"\x01 ")                  # 英文，后续按键直达 shell
+        time.sleep(0.5)
+        s.send(b"\r")
+        time.sleep(1.4)
+        out = strip_ansi(s.read(1.5))
+        check("coalesced digit: not leaked to the shell",
+              "1: not found" not in out and "not found" in out,
+              out[-60:].replace("\n", " "))
+    finally:
+        s.close()
+
+
 def run_multi_commit_case():
     """Each Enter must commit ITS OWN segment and leave nothing behind.
 
@@ -631,8 +752,11 @@ def main() -> int:
 
     run_commit_case()
     run_multi_commit_case()
+    run_coalesced_digit_case()
     run_unswallowed_digit_case()
     run_escape_sequence_case()
+    run_modified_key_case()
+    run_control_sequence_case()
     run_key_exhaustion_case()
     run_resize_case()
 

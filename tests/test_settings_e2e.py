@@ -37,12 +37,19 @@ def read_all(fd, timeout=0.5):
             break
     return output
 
+# Emulated or heavily loaded runs are slower than the readiness gates assume;
+# the default keeps native timing. Export TERM_IME_E2E_TIMEOUT_SCALE=4 for a
+# qemu cross run (brain aarch64-cross-build-qemu).
+TIMEOUT_SCALE = float(os.environ.get("TERM_IME_E2E_TIMEOUT_SCALE", "1"))
+
+
 def poll_until(fd, buf, pattern, timeout=10.0):
     """Read from fd into buf until the cleaned text matches pattern, or timeout.
 
     Returns (matched, buf).
     """
     rx = re.compile(pattern) if isinstance(pattern, str) else pattern
+    timeout *= TIMEOUT_SCALE
     end_time = time.time() + timeout
     while time.time() < end_time:
         try:
@@ -207,6 +214,51 @@ def test_settings():
             time.sleep(0.1)
         print(f"  {config_file} has ui_language=en: {persisted}")
         results.append(persisted)
+
+        # Test 6b: Ctrl+A S from a live composition opens the panel too.
+        # The composing branch of on_keyboard_data() intercepts keys before the
+        # chord handler, so this path is separate from Test 2's idle one.
+        print("\nTest 6b: Open settings from a composition")
+        drain()
+        send(master_fd, b"\x01 ")  # Chinese mode
+        ok, _ = poll_until(master_fd, b"", r'\[拼\]', timeout=10.0)
+        send(master_fd, b"nihao")
+        time.sleep(1.0)
+        drain()
+        send(master_fd, b"\x01s")
+        ok, buf = poll_until(master_fd, b"", r'UI Language', timeout=10.0)
+        panel_from_composition = ok
+        print(f"  Panel opened while composing: {panel_from_composition}")
+        results.append(panel_from_composition)
+        # The composition was cancelled by the panel; close it and make sure
+        # nothing stale is left composing (a leftover would swallow the shell's
+        # next keys).
+        send(master_fd, b"\x1b")
+        time.sleep(0.8)
+        drain()
+        send(master_fd, b"\x01 ")
+        time.sleep(0.4)
+        send(master_fd, b"echo COMPOSEDONE\r")
+        ok, buf = poll_until(master_fd, b"", r'COMPOSEDONE', timeout=10.0)
+        leftover_ok = ok
+        print(f"  Shell usable after the panel: {leftover_ok}")
+        results.append(leftover_ok)
+
+        # Test 7: one write can close the panel AND carry more keys. The bytes
+        # after the closing ESC belong to the shell, not to a panel that is
+        # gone. Observed through the shell: the probe only runs if it got them.
+        print("\nTest 7: Keys after a mid-batch close reach the shell")
+        drain()
+        send(master_fd, b"\x01s")
+        ok, _ = poll_until(master_fd, b"", r'UI Language', timeout=10.0)
+        drain()
+        send(master_fd, b"\x1b" + b"echo MIDBATCH42\r")  # ESC closes, rest is shell input
+        ok, buf = poll_until(master_fd, b"", r'MIDBATCH42', timeout=10.0)
+        screen = clean_ansi(buf.decode('utf-8', errors='replace'))
+        print(f"  Screen preview: {repr(screen[:200])}")
+        after_close = ok and 'MIDBATCH42' in screen
+        print(f"  Post-close bytes reached the shell: {after_close}")
+        results.append(after_close)
 
         print(f"\n=== Results: {sum(results)}/{len(results)} passed ===")
         return all(results)

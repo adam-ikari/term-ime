@@ -133,10 +133,24 @@ struct Machine {
             state<Normal> + event<Byte> / forward_byte,
 
             // Escape state
+            // Ctrl+A is the chord prefix, not the byte to glue onto a pending
+            // bare ESC: on_keyboard_data clears the orphaned-ESC timer for any
+            // new input ("new input supersedes a pending lone-ESC timeout"), so
+            // forwarding ESC+Ctrl+A here would lose the chord and the ESC's own
+            // timer at once. Ctrl+A Space after a stray ESC must toggle, and
+            // Ctrl+A Ctrl+C must quit.
+            state<Escape> + event<Byte>[is_ctrl_a] = state<Prefix>,
             state<Escape> + event<Byte>[is_csi] / buffer_byte = state<EscapeCSI>,
             state<Escape> + event<Byte> / forward_escape = state<Normal>,
 
             // EscapeCSI state
+            // Ctrl+A restarts the app's chord prefix instead of becoming CSI
+            // data. A control byte is never a valid CSI continuation and the
+            // malformed prefix is dropped either way (the generic row below
+            // forwards only the byte), but without this row the quit chord
+            // Ctrl+A Ctrl+C lost its prefix here: Ctrl+C went to the shell and
+            // the app never exited (fuzz seeds 1024/1036 ended in this state).
+            state<EscapeCSI> + event<Byte>[is_ctrl_a] = state<Prefix>,
             state<EscapeCSI> + event<Byte>[is_final] / complete_escape = state<Normal>,
             state<EscapeCSI> + event<Byte>[can_extend] / buffer_byte,
             // A byte that can neither terminate nor extend the sequence — a
@@ -164,6 +178,11 @@ class InputProcessor {
 
     // Check if currently in escape sequence
     bool in_escape() const;
+
+    // True only while a bare ESC is pending (nothing followed it yet). A
+    // partial CSI (ESC [ ...) keeps in_escape() true but is not a lone ESC, so
+    // callers that act on "the user pressed ESC" must use this instead.
+    bool lone_escape() const;
 
     // Reset state
     void reset();

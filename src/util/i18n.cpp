@@ -101,26 +101,35 @@ std::filesystem::path I18n::get_default_translations_path() {
     //    visible content, so a directory the user merely happened to cd through
     //    must not outrank the installed resources. Developer runs from the build
     //    tree still land on it (cmake copies data/translations there).
-    search_paths.push_back(std::filesystem::current_path() / "data" / "translations");
+    //    current_path() throws when the cwd has been deleted, and startup must
+    //    not die over the last-resort entry: skip it when it cannot be read.
+    std::error_code cwd_ec;
+    const std::filesystem::path cwd = std::filesystem::current_path(cwd_ec);
+    if (!cwd_ec) {
+        search_paths.push_back(cwd / "data" / "translations");
+    }
 
     // First path that actually holds a translation file wins: an empty
     // directory (e.g. a leftover install dir) must not shadow a real one.
     for (const auto& path : search_paths) {
-        if (std::filesystem::exists(path / "en.json") || std::filesystem::exists(path / "zh-CN.json")) {
+        std::error_code exists_ec;
+        if (std::filesystem::exists(path / "en.json", exists_ec) ||
+            std::filesystem::exists(path / "zh-CN.json", exists_ec)) {
             spdlog::debug("Found translations path: {}", path.string());
             return path;
         }
     }
 
     // Return default (may not exist, will use fallback)
-    return std::filesystem::current_path() / "data" / "translations";
+    return cwd_ec ? std::filesystem::path("data/translations") : cwd / "data" / "translations";
 }
 
 bool I18n::load_translations(Lang lang) {
     std::string filename = lang_code(lang) + ".json";
     std::filesystem::path file_path = translations_path_ / filename;
 
-    if (!std::filesystem::exists(file_path)) {
+    std::error_code exists_ec;
+    if (!std::filesystem::exists(file_path, exists_ec)) {
         spdlog::debug("Translation file not found: {}", file_path.string());
         return false;
     }
@@ -171,7 +180,10 @@ void I18n::load_default_translations(Lang lang) {
             {"settings.title", "设置"},
             {"settings.close", "关闭"},
             {"settings.ui_language", "界面语言"},
+            {"settings.input_language", "输入语言"},
             {"settings.max_candidates", "候选词数量"},
+            {"settings.mode_indicator", "模式指示"},
+            {"settings.bar_position", "候选栏位置"},
             {"settings.fuzzy.zh_z", "zh⇄z"},
             {"settings.fuzzy.n_l", "n⇄l"},
             {"settings.fuzzy.r", "r⇄l"},
@@ -179,7 +191,10 @@ void I18n::load_default_translations(Lang lang) {
             {"settings.fuzzy.nose", "an⇄ang"},
             {"settings.group.fuzzy", "模糊音"},
             {"settings.ui_language.desc", "面板和状态栏的文字语言"},
+            {"settings.input_language.desc", "切换输入语言及其 rime schema"},
             {"settings.max_candidates.desc", "一屏显示几个候选"},
+            {"settings.mode_indicator.desc", "状态栏显示 [拼]/[EN]"},
+            {"settings.bar_position.desc", "候选栏放顶部还是底部"},
             {"settings.fuzzy.zh_z.desc", "不区分 zh/ch/sh 与 z/c/s"},
             {"settings.fuzzy.n_l.desc", "不区分 n 与 l"},
             {"settings.fuzzy.r.desc", "不区分 r 与 l、y"},
@@ -188,6 +203,8 @@ void I18n::load_default_translations(Lang lang) {
             {"settings.close.desc", "回到 shell，改过的已经保存"},
             {"option.off", "关"},
             {"option.on", "开"},
+            {"option.bottom", "底部"},
+            {"option.top", "顶部"},
         };
         break;
 
@@ -203,7 +220,10 @@ void I18n::load_default_translations(Lang lang) {
             {"settings.title", "Settings"},
             {"settings.close", "Close"},
             {"settings.ui_language", "UI Language"},
+            {"settings.input_language", "Input language"},
             {"settings.max_candidates", "Candidates"},
+            {"settings.mode_indicator", "Mode indicator"},
+            {"settings.bar_position", "Bar position"},
             {"settings.fuzzy.zh_z", "zh⇄z"},
             {"settings.fuzzy.n_l", "n⇄l"},
             {"settings.fuzzy.r", "r⇄l"},
@@ -211,7 +231,10 @@ void I18n::load_default_translations(Lang lang) {
             {"settings.fuzzy.nose", "an⇄ang"},
             {"settings.group.fuzzy", "Fuzzy pinyin"},
             {"settings.ui_language.desc", "Text language of the panel and status bar"},
+            {"settings.input_language.desc", "Switches the input language and schema"},
             {"settings.max_candidates.desc", "How many candidates fit on one page"},
+            {"settings.mode_indicator.desc", "Show [拼]/[EN] in the bar"},
+            {"settings.bar_position.desc", "Candidate bar at the top or bottom"},
             {"settings.fuzzy.zh_z.desc", "Treats zh/ch/sh and z/c/s alike"},
             {"settings.fuzzy.n_l.desc", "Treats n and l alike"},
             {"settings.fuzzy.r.desc", "Treats r as l or y"},
@@ -220,6 +243,8 @@ void I18n::load_default_translations(Lang lang) {
             {"settings.close.desc", "Back to the shell, changes saved"},
             {"option.off", "Off"},
             {"option.on", "On"},
+            {"option.bottom", "Bottom"},
+            {"option.top", "Top"},
         };
         break;
     }

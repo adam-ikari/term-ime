@@ -25,6 +25,7 @@ class RimeIme : public ImeEngine {
     std::vector<Candidate> candidates() const override;
     ImeMenuPaging paging() const override;
     std::u32string select(int index) override;
+    std::u32string select_page_head(int index) override;
     std::u32string take_commit() override;
     void backspace() override;
     void cancel() override;
@@ -81,6 +82,9 @@ class RimeIme : public ImeEngine {
 
     void update_state();
     std::u32string utf8_to_utf32(const std::string& utf8) const;
+    // Shared tail of select()/select_page_head(): drain the commit and close a
+    // composition rime left open with an empty buffer.
+    std::u32string finish_selection();
 
     // rime rebuilds the preedit for every page from THAT page's highlighted
     // candidate, so a page of single-character candidates carries no spelling of
@@ -90,4 +94,9 @@ class RimeIme : public ImeEngine {
     // first candidate of a fresh input, and reused while that input is paged.
     mutable std::string preedit_input_;   // raw input the cache below belongs to
     mutable std::string preedit_cached_;  // its delimiters, as the first candidate spelled them
+    mutable bool preedit_valid_ = false;  // false after the composition it came from ended
+    // Drop the cache when a composition ends (cancel, mode switch, selection):
+    // its key is only the raw input, so the next composition that starts with
+    // the same letters would otherwise inherit the old one's preedit.
+    void forget_preedit();
 };

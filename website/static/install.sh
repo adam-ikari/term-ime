@@ -14,9 +14,13 @@
 set -euo pipefail
 
 REPO="adam-ikari/term-ime"
-PREFIX="${HOME}/.local"
+# The default prefix needs HOME, but --prefix does not: leave it empty when
+# HOME is unset and only complain after option parsing.
+PREFIX=""
+[[ -n "${HOME:-}" ]] && PREFIX="${HOME}/.local"
 VERSION=""
 SUDO=""
+UNINSTALL=0
 
 print_usage() {
     cat <<'EOF'
@@ -25,27 +29,108 @@ term-ime installer
 Options:
   --version <tag>   Release tag to install (default: latest)
   --prefix <dir>    Install prefix (default: ~/.local — no sudo needed)
+  --uninstall       Remove an installed copy (user config and learned data stay)
   -h, --help        Show this help
 
 Install modes:
   User install (default):
     curl -fsSL .../install.sh | bash
-    # Installs to ~/.local/bin/term-ime — no sudo needed
+    # Installs to ~/.local/bin/ti (term-ime is a compatibility alias) — no sudo needed
 
   System install:
     curl -fsSL .../install.sh | bash -s -- --prefix /usr/local
-    # Installs to /usr/local/bin/term-ime — may need sudo
+    # Installs to /usr/local/bin/ti (term-ime is a compatibility alias) — may need sudo
 EOF
+}
+
+# Sets SUDO when the nearest existing ancestor of $1 is not writable. Done
+# before creating anything: `mkdir -p` on a root-owned parent fails under
+# `set -e` before a later writability check could run.
+determine_sudo() {
+    local probe="$1"
+    while [[ ! -e "$probe" ]]; do
+        probe="$(dirname "$probe")"
+    done
+    if [[ ! -w "$probe" ]]; then
+        SUDO="sudo"
+    fi
+}
+
+# The rc file this shell reads, or empty when it is neither bash nor zsh.
+shell_rc() {
+    if [[ -n "${ZSH_VERSION:-}" ]] || [[ "$SHELL" == */zsh ]]; then
+        echo "${HOME:-}/.zshrc"
+    elif [[ -n "${BASH_VERSION:-}" ]] || [[ "$SHELL" == */bash ]]; then
+        echo "${HOME:-}/.bashrc"
+    fi
 }
 
 while [[ $# -gt 0 ]]; do
     case "$1" in
-        --version) VERSION="$2"; shift 2 ;;
-        --prefix)  PREFIX="$2";  shift 2 ;;
+        --version)
+            # Non-empty, not merely present: --version "" fell through to
+            # "resolve the latest release", which is the opposite of pinned.
+            [[ -n "${2:-}" ]] || { echo "error: --version needs a value" >&2; exit 1; }
+            VERSION="$2"; shift 2 ;;
+        --prefix)
+            # Non-empty: --prefix "" used to reach the HOME check below and
+            # report "HOME is not set" even when HOME was set.
+            [[ -n "${2:-}" ]] || { echo "error: --prefix needs a value" >&2; exit 1; }
+            PREFIX="$2";  shift 2 ;;
+        --uninstall) UNINSTALL=1; shift ;;
         -h|--help) print_usage; exit 0 ;;
         *) echo "Unknown option: $1" >&2; print_usage; exit 1 ;;
     esac
 done
+
+if [[ -z "$PREFIX" ]]; then
+    echo "error: HOME is not set; pass --prefix <dir>" >&2
+    exit 1
+fi
+# A trailing slash would make the PATH line differ between install and
+# uninstall (and every path double-slashed); normalize once.
+PREFIX="${PREFIX%/}"
+[[ -n "$PREFIX" ]] || PREFIX="/"
+
+# Uninstall: remove exactly what an install wrote -- the two binaries, the
+# shared data and the PATH block this prefix added. The user's config and the
+# learned dictionary under the XDG dirs are user data, not install output, so
+# they stay (the message says where they are).
+if [[ "$UNINSTALL" == "1" ]]; then
+    determine_sudo "${PREFIX}/bin"
+    echo ">> Uninstalling term-ime from ${PREFIX}"
+    ${SUDO} rm -f "${PREFIX}/bin/ti" "${PREFIX}/bin/term-ime"
+    ${SUDO} rm -rf "${PREFIX}/share/term-ime"
+    entry="export PATH=\"${PREFIX}/bin:\$PATH\""
+    # Either rc may hold it: the shell that installed need not be the one
+    # running the uninstall.
+    for rc in "${HOME:-}/.bashrc" "${HOME:-}/.zshrc"; do
+        [[ -f "$rc" ]] || continue
+        grep -qF "$entry" "$rc" || continue
+        tmp="$(mktemp)"
+        # Drop the export line plus the "# term-ime" header and blank line that
+        # install.sh writes right before it; anything else in the file stays.
+        awk -v want="$entry" '
+            { line[NR] = $0 }
+            END {
+                for (i = 1; i <= NR; i++)
+                    if (line[i] == want) {
+                        drop[i] = 1
+                        if (i > 1 && line[i-1] == "# term-ime") {
+                            drop[i-1] = 1
+                            if (i > 2 && line[i-2] == "") drop[i-2] = 1
+                        }
+                    }
+                for (i = 1; i <= NR; i++) if (!drop[i]) print line[i]
+            }' "$rc" > "$tmp"
+        mv "$tmp" "$rc"
+        echo ">> Removed ${PREFIX}/bin from PATH in ${rc}"
+    done
+    echo ">> Kept user data:"
+    echo "   config:  ${XDG_CONFIG_HOME:-${HOME:-~}/.config}/term-ime"
+    echo "   rime:    ${XDG_DATA_HOME:-${HOME:-~}/.local/share}/term-ime"
+    exit 0
+fi
 
 # Pick an HTTP client up front, before anything needs the network.
 #
@@ -155,13 +240,11 @@ if [[ -z "$BIN" ]]; then
     exit 1
 fi
 
-# Install binary.
-mkdir -p "${PREFIX}/bin"
-
-# Detect if we need sudo for the target prefix.
-if [[ ! -w "${PREFIX}/bin" ]]; then
-    SUDO="sudo"
-fi
+# Install binary. Decide about sudo BEFORE creating anything (see
+# determine_sudo): the documented system install (--prefix /usr/local) only
+# worked because /usr/local/bin happened to exist.
+determine_sudo "${PREFIX}/bin"
+${SUDO} mkdir -p "${PREFIX}/bin"
 
 ${SUDO} install -m 0755 "$BIN" "${PREFIX}/bin/ti"
 # `term-ime` kept as a compatibility alias for scripts/docs that predate the short command.
@@ -172,7 +255,7 @@ EXTRACT_ROOT="$(dirname "$(dirname "$BIN")")"
 SHARED_SRC="${EXTRACT_ROOT}/share/term-ime/rime-data"
 if [[ -d "$SHARED_SRC" ]]; then
     DATA_DEST="${PREFIX}/share/term-ime/rime-data"
-    mkdir -p "$DATA_DEST"
+    ${SUDO} mkdir -p "$DATA_DEST"
     ${SUDO} cp -r "$SHARED_SRC"/* "$DATA_DEST/"
     echo ">> Installed rime-data to ${DATA_DEST}"
 fi
@@ -182,7 +265,7 @@ fi
 TRANS_SRC="${EXTRACT_ROOT}/share/term-ime/translations"
 if [[ -d "$TRANS_SRC" ]]; then
     TRANS_DEST="${PREFIX}/share/term-ime/translations"
-    mkdir -p "$TRANS_DEST"
+    ${SUDO} mkdir -p "$TRANS_DEST"
     ${SUDO} cp -r "$TRANS_SRC"/* "$TRANS_DEST/"
     echo ">> Installed translations to ${TRANS_DEST}"
 fi
@@ -193,12 +276,15 @@ fi
 LIC_SRC="${EXTRACT_ROOT}/LICENSES"
 LIC_DEST="${PREFIX}/share/term-ime"
 if [[ -d "$LIC_SRC" ]]; then
-    mkdir -p "$LIC_DEST/LICENSES"
+    ${SUDO} mkdir -p "$LIC_DEST/LICENSES"
     ${SUDO} cp -r "$LIC_SRC"/* "$LIC_DEST/LICENSES/"
-    # Project's own MIT license sits next to the binary, mirroring the tarball.
-    if [[ -f "${EXTRACT_ROOT}/LICENSE" ]]; then
-        ${SUDO} cp "${EXTRACT_ROOT}/LICENSE" "$LIC_DEST/LICENSE"
-    fi
+    # Project's own MIT license, the overall NOTICE and the third-party
+    # manifest sit next to the binary, mirroring the tarball.
+    for doc in LICENSE NOTICE THIRD-PARTY-LICENSES.md; do
+        if [[ -f "${EXTRACT_ROOT}/${doc}" ]]; then
+            ${SUDO} cp "${EXTRACT_ROOT}/${doc}" "$LIC_DEST/${doc}"
+        fi
+    done
     echo ">> Installed license texts to ${LIC_DEST}"
 fi
 
@@ -207,22 +293,23 @@ BIN_DIR="${PREFIX}/bin"
 case ":${PATH}:" in
     *":${BIN_DIR}:"*) ;;
     *)
-        RC=""
-        if [[ -n "${ZSH_VERSION:-}" ]] || [[ "$SHELL" == */zsh ]]; then
-            RC="${HOME}/.zshrc"
-        elif [[ -n "${BASH_VERSION:-}" ]] || [[ "$SHELL" == */bash ]]; then
-            RC="${HOME}/.bashrc"
-        fi
-        if [[ -n "$RC" ]]; then
-            # One grouped append rather than three separate ones: a shell rc is
-            # read by every future shell, so a partially-written line (interrupted
-            # mid-install) is worse than the trivial cost of one open().
-            {
-                echo ""
-                echo "# term-ime"
-                echo "export PATH=\"${BIN_DIR}:\$PATH\""
-            } >> "$RC"
-            echo ">> Added ${BIN_DIR} to PATH in ${RC}"
+        RC="$(shell_rc)"
+        if [[ -n "$RC" && -d "${HOME:-}" ]]; then
+            if grep -qF "export PATH=\"${BIN_DIR}:" "$RC" 2>/dev/null; then
+                # Re-running the installer used to append the same block again:
+                # the PATH check above sees this shell's PATH, not the rc's.
+                echo ">> ${BIN_DIR} already on PATH in ${RC}"
+            else
+                # One grouped append rather than three separate ones: a shell rc is
+                # read by every future shell, so a partially-written line (interrupted
+                # mid-install) is worse than the trivial cost of one open().
+                {
+                    echo ""
+                    echo "# term-ime"
+                    echo "export PATH=\"${BIN_DIR}:\$PATH\""
+                } >> "$RC"
+                echo ">> Added ${BIN_DIR} to PATH in ${RC}"
+            fi
             echo ">> Start a new shell or run: source ${RC}"
         else
             echo ">> Add to PATH manually: export PATH=\"${BIN_DIR}:\$PATH\""

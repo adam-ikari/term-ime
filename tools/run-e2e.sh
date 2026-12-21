@@ -32,21 +32,40 @@ fi
 failed=()
 flaked=()
 
-for suite in \
-  test_settings_panel_e2e \
-  test_settings_e2e \
-  test_e2e \
-  test_simplified_candidates \
-  test_candidate_paging \
-  test_candidate_paging_hint \
-  test_wide_pair \
-  test_config_types_e2e \
-  test_fuzzy_pinyin \
-  test_punctuation \
-  test_paste_delivery
+# Optional arguments run a subset through the same retry policy:
+#   ./tools/run-e2e.sh test_display_config test_paste_delivery
+suites=("$@")
+if [ "${#suites[@]}" -eq 0 ]; then
+  suites=(
+    test_settings_panel_e2e
+    test_settings_keys_e2e
+    test_settings_e2e
+    test_input_language
+    test_e2e
+    test_simplified_candidates
+    test_candidate_paging
+    test_candidate_paging_hint
+    test_wide_pair
+    test_display_config
+    test_config_types_e2e
+    test_fuzzy_pinyin
+    test_punctuation
+    test_paste_delivery
+    test_learning_e2e
+    test_shells_e2e
+  )
+fi
+
+# Keep the first attempt's output: a FLAKY suite used to leave only the retry's
+# (passing) output, so the summary named the suite but never its cause. The tail
+# of the failed attempt is printed with the FLAKY line.
+logdir=$(mktemp -d)
+trap 'rm -rf "$logdir"' EXIT
+
+for suite in "${suites[@]}"
 do
   echo ">> $suite"
-  if python3 "tests/${suite}.py"; then
+  if python3 "tests/${suite}.py" 2>&1 | tee "$logdir/${suite}.first.log"; then
     continue
   fi
   if [ "$attempts" -ge 2 ]; then
@@ -63,6 +82,10 @@ echo ""
 echo "== e2e summary: ${#failed[@]} failed, ${#flaked[@]} flaked-recovered =="
 if [ "${#flaked[@]}" -gt 0 ]; then
   echo "FLAKY (passed only on retry -- diagnose, don't let it become normal): ${flaked[*]}"
+  for suite in "${flaked[@]}"; do
+    echo "--- $suite first attempt (tail) ---"
+    tail -n 20 "$logdir/${suite}.first.log" | sed 's/^/    /'
+  done
 fi
 if [ "${#failed[@]}" -gt 0 ]; then
   echo "FAILED (after retry where enabled): ${failed[*]}"

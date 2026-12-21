@@ -12,7 +12,19 @@ on:
 
 jobs:
   build:
-    runs-on: ubuntu-latest
+    # 两个 arch 跑同一套步骤：aarch64 过去只有 release.yml 的编译 + 静态链接
+    # 检查，ctest 从没在 ARM64 上跑过。矩阵复用这段 steps，不另抄一份 YAML。
+    # e2e 仍只在 x86_64 的 ubuntu-latest 上跑（它需要 PTY，见下面的 e2e job）。
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x86_64
+            runner: ubuntu-latest
+          - arch: aarch64
+            # GitHub 给公开仓库的免费 ARM64 runner，release.yml 已在用。
+            runner: ubuntu-22.04-arm
+    runs-on: ${{ matrix.runner }}
 
     steps:
     - uses: actions/checkout@v4
@@ -43,6 +55,52 @@ jobs:
       # hand here, which is why a local `ctest` silently skipped them.
       run: cd build && ctest --output-on-failure
 
+    - name: Runtime smoke test (aarch64)
+      # ctest proves the aarch64 unit tests; this drives the real aarch64 binary
+      # through a PTY: startup, dictionary deploy and one pinyin -> candidate
+      # conversion. The e2e job covers the same suite on x86_64 only, so without
+      # this step nothing ever executed an ARM binary.
+      if: matrix.arch == 'aarch64'
+      run: python3 tests/test_e2e.py
+
+    - name: Check TESTING.md test counts
+      # The counts are derivable from the binaries; the hand-maintained table
+      # has been stale twice. Fail the PR instead of letting it drift again.
+      run: ./tools/check-test-counts.sh
+
+  sanitizers:
+    # ASan+UBSan build of the same ctest suite. The CMake options exist but
+    # nothing ran them, so memory bugs at boundary geometry (the 2026-12-11
+    # wide-pair heap-buffer-overflow) could only be found by hand.
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+
+    steps:
+    - uses: actions/checkout@v4
+      with:
+        submodules: recursive
+
+    - name: Install dependencies
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y build-essential cmake pkg-config
+
+    - name: Configure CMake (ASan + UBSan)
+      # Debug keeps the reports precise; the sanitizer build links dynamically
+      # (CMakeLists drops -static when a sanitizer is on).
+      run: cmake -B build -DCMAKE_BUILD_TYPE=Debug -DENABLE_ASAN=ON -DENABLE_UBSAN=ON
+
+    - name: Build
+      run: cmake --build build -j$(nproc)
+
+    - name: Run tests under sanitizers
+      env:
+        # Leak detection on: librime is finalized on every exit path, so a leak
+        # here is ours to fix, not noise to silence.
+        ASAN_OPTIONS: detect_leaks=1:abort_on_error=1
+        UBSAN_OPTIONS: halt_on_error=1:print_stacktrace=1
+      run: cd build && ctest --output-on-failure
+
   e2e:
     # Python PTY end-to-end layer: drives the REAL binary through a pseudo-
     # terminal (input state machine, settings panel, per-group fuzzy toggles,
@@ -60,7 +118,7 @@ jobs:
     - name: Install dependencies
       run: |
         sudo apt-get update
-        sudo apt-get install -y build-essential cmake pkg-config
+        sudo apt-get install -y build-essential cmake pkg-config tmux vim less zsh
 
     - name: Configure CMake
       run: cmake -B build -DCMAKE_BUILD_TYPE=Release
@@ -70,6 +128,11 @@ jobs:
 
     - name: Run python e2e tests
       run: ./tools/run-e2e.sh
+
+    - name: Run outer-terminal checks (tmux as a real VT interpreter)
+      # The e2e suites read the bytes term-ime emits; tmux executes them, so
+      # this is the only layer that sees a wrong origin mode or a leaked RIS.
+      run: python3 tests/test_outer_terminal_tmux.py
 
   website:
     # The docs are user-facing: a broken build (bad mdx, broken links) must
@@ -90,6 +153,13 @@ jobs:
       run: |
         npm ci
         npm run build
+
+    - name: Check the font subset covers every rendered character
+      # A new Chinese character in the copy falls back to another font and
+      # breaks the site's uniform glyphs; the subset is generated, so it must be
+      # re-checked whenever the text changes.
+      working-directory: website
+      run: node scripts/font-subset.mjs check
 
   lint:
     runs-on: ubuntu-latest
@@ -129,6 +199,11 @@ jobs:
         cmake -B build -DCMAKE_BUILD_TYPE=Release
         cmake --build build --config Release -j$(nproc)
 
+    - name: Verify the cmake --install tree
+      # The install target is a separate distribution path from the tarball
+      # installer below; nothing else repeats it.
+      run: python3 tools/verify-install-tree.py
+
     - name: Pack release tarball (mirror release.yml)
       run: |
         mkdir -p dist/term-ime/bin
@@ -139,8 +214,10 @@ jobs:
         cp -r build/share/rime-data/* dist/term-ime/share/term-ime/rime-data/
         cp data/translations/*.json dist/term-ime/share/term-ime/translations/
         cp README.md dist/term-ime/
-        tar -cJf term-ime-linux-x86_64.tar.xz -C dist term-ime
-        sha256sum term-ime-linux-x86_64.tar.xz > term-ime-linux-x86_64.tar.xz.sha256
+        cp NOTICE dist/term-ime/
+        cp THIRD-PARTY-LICENSES.md dist/term-ime/
+        # Same packer as release.yml (reproducible archive + sidecar).
+        ./tools/pack-release.sh x86_64 dist .
 
     - name: Run installer and verify binary
       run: |
@@ -151,6 +228,7 @@ jobs:
         sleep 1
 
         PREFIX="$(mktemp -d)/ime"
+        echo "PREFIX=$PREFIX" >> "$GITHUB_ENV"
         TERM_IME_DOWNLOAD_BASE="http://127.0.0.1:8899" \
           bash website/static/install.sh --version v9.9.9 --prefix "$PREFIX" \
           | tee /tmp/install.log
@@ -171,6 +249,12 @@ jobs:
         test -f "$PREFIX/share/term-ime/rime-data/essay.txt"
         test -f "$PREFIX/share/term-ime/translations/zh-CN.json"
         echo "OK: install-test passed"
+
+    - name: Run the installed binary (PTY smoke)
+      # The assertions above inspect the installed tree but never execute it.
+      # This starts bin/ti from the prefix install.sh populated: startup,
+      # dictionary deploy and one pinyin -> candidate conversion.
+      run: python3 tools/verify-install-tree.py --prefix "$PREFIX"
 
     - name: Installer explains an API failure instead of dying on a bare curl error
       # This path was untested, so it silently rotted: `set -euo pipefail` made
@@ -212,6 +296,25 @@ jobs:
         test ! -f "$P/bin/ti" || { echo "ERROR: installed something anyway"; exit 1; }
         echo "OK: install-api-failure-test passed"
 
+    - name: Installer explains a missing xz instead of failing inside tar
+      # The tarball is .tar.xz since v1.2.1, and minimal images (Alpine/BusyBox)
+      # have no xz. The check runs before any download, so a PATH without xz is
+      # enough to exercise it -- and the message must name the fix, not just die.
+      run: |
+        set -euo pipefail
+        MINBIN="$(mktemp -d)"
+        for b in bash env uname mktemp grep sed cat curl tar sha256sum; do
+          ln -s "$(command -v "$b")" "$MINBIN/$b"
+        done
+        if env PATH="$MINBIN" bash website/static/install.sh --version v9.9.9 \
+             --prefix "$(mktemp -d)" 2>/tmp/no-xz.log; then
+          echo "ERROR: installer continued without xz"
+          exit 1
+        fi
+        grep -q "'xz' is required" /tmp/no-xz.log || { echo "ERROR: no xz diagnosis"; exit 1; }
+        grep -q "apt install xz-utils" /tmp/no-xz.log || { echo "ERROR: no Debian hint"; exit 1; }
+        echo "OK: install-no-xz-test passed"
+
     - name: Installer refuses to skip checksum on network errors
       # A flaky TLS read used to be indistinguishable from "no sidecar
       # published", silently downgrading an integrity check to nothing. Only a
@@ -221,6 +324,8 @@ jobs:
         STAGE="$(mktemp -d)"
         mkdir -p "$STAGE/term-ime/bin"
         cp build/term-ime "$STAGE/term-ime/bin/ti"
+        # Plain tar on purpose: this stub exercises install.sh's checksum
+        # error handling, so pack-release.sh's sidecar must not be produced.
         (cd "$STAGE" && tar -cJf term-ime-linux-x86_64.tar.xz term-ime)
         # deliberately NO .sha256 sidecar for the flaky case, and a 404 one
         # for the "not published" case

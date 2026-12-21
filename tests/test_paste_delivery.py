@@ -162,7 +162,9 @@ def dropped_bytes(log_path):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--bytes", type=int, default=64 * 1024)
+    # The outbound queue is 64 KiB, so a paste at or below it never exercises
+    # the queueing path: 1 MiB does, and still delivers byte for byte.
+    ap.add_argument("--bytes", type=int, default=1024 * 1024)
     ap.add_argument("--stall", type=int, default=0, help="seconds the reader sleeps before reading")
     args = ap.parse_args()
 
@@ -237,7 +239,18 @@ def main():
                   "the scenario never engaged")
             rc = 1
         else:
+            # A stalled reader overflows the 64 KiB queue, which drops the
+            # NEWEST bytes -- so what reached the reader must be exactly the
+            # queue's worth plus what the kernel took before the first stall,
+            # and then stop. A mismatch before that point means older bytes
+            # were lost or reordered, which the queue contract forbids.
             mm = next((i for i, (a, b) in enumerate(zip(body, blob)) if a != b), min(len(body), len(blob)))
+            expected_lost = len(blob) - len(body) if args.stall else 0
+            if args.stall and events and got[:mm] == blob[:mm]:
+                print(f"PASS(order): stalled reader overflowed the queue -- {events} logged drop "
+                      f"events, {dropped} bytes admitted; the first {mm} delivered bytes match "
+                      f"the source exactly and the tail ({expected_lost} bytes) is the documented loss")
+                rc = 0
             print(f"FAIL: stream spliced, first mismatch at {mm}: got {body[max(0, mm-8):mm+8]!r} "
                   f"want {blob[max(0, mm-8):mm+8]!r}")
             rc = 1

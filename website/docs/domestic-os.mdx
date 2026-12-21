@@ -1,0 +1,69 @@
+---
+sidebar_position: 12
+title: 国产系统兼容性
+---
+
+# 国产系统兼容性
+
+本页记录 term-ime 在国产 Linux 系统上的验证状态。措辞按实测到哪一步写到哪一步，没有证据的不写。
+
+## 架构
+
+- 预编译包：linux x86_64 / aarch64
+- 其他架构（含 LoongArch、SW64）：从源码编译，尚未验证
+
+## 验证环境（2026-12-18）
+
+容器都在 x86_64 上运行，宿主是 Ubuntu 22.04，容器共用宿主内核（6.17.13）。麒麟和 UOS 镜像来自 Docker Hub 的社区公开仓库，不是厂商官方安装介质。
+
+| 系统 | 镜像 | glibc | 默认工具链 |
+|---|---|---|---|
+| openEuler 24.03 LTS SP4 | `openeuler/openeuler:24.03-lts-sp4` | 2.38 | GCC 12.3.1，CMake 3.31.12 |
+| 麒麟 V10 SP3（Halberd） | `macrosan/kylin:v10-sp3-2403` | 2.28 | GCC 7.3.0，CMake 3.16.5 |
+| UOS Server 20 | `macrosan/uos:v20-1070` | 2.28 | GCC 7.3.0，CMake 3.16.5 |
+
+## 结果
+
+### openEuler 24.03 LTS SP4：源码构建与测试通过
+
+源码只读挂进容器，在 `/build` 里构建：
+
+```sh
+cmake -S /src -B /build -DCMAKE_BUILD_TYPE=Release
+make -C /build -j12
+ctest --test-dir /build --output-on-failure
+```
+
+- 配置与构建完成，`make rc=0`
+- `ctest`：169/169 通过，耗时 82.26 秒（当时的总数；e2e 是另一条 `tools/run-e2e.sh`，不在此列）
+
+### 麒麟 V10 SP3 / UOS Server 20：静态二进制可运行
+
+把 openEuler 容器里构建出的完全静态二进制（`file` 显示 statically linked，sha256 `181e58c9e08b49c10b175507fe0bac75136e2a8a1631082142b85336075591d7`）挂进麒麟和 UOS 容器，在 `TERM=xterm-256color` 的 PTY 里启动：
+
+- 两套系统都进入 alternate screen，状态栏 `[EN]` 正常绘制
+- Ctrl+C 正常退出，退出码 0
+- 没有出现「启动失败」提示
+
+### 麒麟 V10 SP3 / UOS Server 20：默认工具链构建失败
+
+麒麟上执行同一套 `cmake` + `make`，在 librime 处失败：
+
+```
+/src/deps/librime/src/rime/common.h:15:10: fatal error: filesystem: No such file or directory
+ #include <filesystem>
+```
+
+原因是系统自带的 GCC 7.3 只有 `<experimental/filesystem>`，没有 C++17 的 `<filesystem>`；需要 GCC 8 及以上。UOS 同样是 GCC 7.3.0，单行编译 `#include <filesystem>` 也报同样的错，没有重复跑完整构建。麒麟 V10 SP3 的系统源里只有 GCC 7.3，所以默认环境无法直接编译。
+
+## 限制
+
+- 容器共用宿主内核，验证的是用户态（glibc、终端、文件系统），不是国产内核或整机。
+- 麒麟 / UOS 镜像是社区基于公开软件源构建的镜像，不是厂商官方介质。
+- 没有验证安装脚本、RPM/DEB 打包、SSH 登录、systemd、桌面输入法框架集成。
+- 只在 x86_64 上验证，aarch64 及其它架构未测。
+- 运行检查只覆盖启动和退出；完整按键流程由 openEuler 容器里的 ctest/e2e 覆盖。
+
+## 升级到「已适配」还差什么
+
+在真实麒麟 / UOS 机器（或厂商官方镜像加完整虚拟机）上，用 GCC 8+ 或发行版提供的工具链完成：源码构建 → ctest/e2e 全过 → 安装包或 `install.sh` 安装 → SSH TTY 下实际输入中文。每一步留下命令和输出，再改措辞。

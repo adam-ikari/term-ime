@@ -89,3 +89,33 @@ TEST(TxByteQueueTest, ClearDiscardsQueue) {
     EXPECT_TRUE(q.empty());
     EXPECT_EQ(q.take().size(), 0u);
 }
+
+TEST(TxByteQueueTest, OverflowKeepsTheOldestPrefixWasSent) {
+    // The delivered stream is "sent prefix + what the queue kept": the queue
+    // must preserve the OLDEST unsent bytes, because a reader that already got
+    // byte N cannot be given byte N+K next without a hole. The kernel refused
+    // everything (from = 0) on a 1 MiB paste: the first kMaxBytes bytes go out.
+    const auto data = stream(1024 * 1024);
+    TxByteQueue q;
+    const size_t dropped = q.buffer_tail(data.data(), data.size(), 0);
+
+    EXPECT_EQ(dropped, data.size() - TxByteQueue::kMaxBytes);
+    const std::vector<uint8_t> got = q.take();
+    ASSERT_EQ(got.size(), TxByteQueue::kMaxBytes);
+    EXPECT_TRUE(std::equal(got.begin(), got.end(), data.begin()));
+}
+
+// spawn() used to return true even when the shell could not be executed: the
+// child _exit()ed and the app ran until the dead pty hung up, exiting 0 with no
+// explanation. The error pipe makes the failure synchronous and reportable.
+TEST(PtySpawnTest, StartsTheConfiguredShell) {
+    Pty pty;
+    ASSERT_TRUE(pty.spawn("/bin/sh"));
+    EXPECT_GE(pty.fd(), 0);
+}
+
+TEST(PtySpawnTest, ReportsAnExecFailure) {
+    Pty pty;
+    EXPECT_FALSE(pty.spawn("/no/such/shell-for-term-ime"));
+    EXPECT_LT(pty.fd(), 0);
+}

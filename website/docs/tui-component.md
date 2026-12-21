@@ -17,10 +17,11 @@ void render_candidates(const std::vector<Candidate>& candidates,
                        const std::string& mode = "EN",
                        int max_items = 9,
                        bool page_prev = false,
-                       bool page_next = false);
+                       bool page_next = false,
+                       bool show_mode_indicator = true);
 ```
 
-在终端**最后一行**绘制候选栏（`mode` + 拼音串 + 数字编号候选）。核心契约：
+在候选栏所在行绘制（`mode` + 拼音串 + 数字编号候选）：默认是终端**最后一行**，`candidate_bar_position: top` 时是第一行。核心契约：
 
 - **按宽度自适应**：只显示能完整放下的候选，放不下的不显示；`max_items` 是上限，窄终端自动少显示
 - **显示的集合 = 可选的集合**：显示与 `select()` 的索引严格对齐，不会出现"显示了却选不中"
@@ -34,7 +35,7 @@ void render_candidates(const std::vector<Candidate>& candidates,
 
 ### 状态栏与滚动区 `update_scroll_region` / `redraw_shell`
 
-- `update_scroll_region()`：把可滚动区限定为 `rows-1`，状态栏独占最后一行；resize 后必须调用
+- `update_scroll_region()`：把可滚动区限定为 shell 的区域（底栏是 1..N-1；顶栏是 2..N 并打开 origin mode，让子进程的 1-based 坐标落到第 2 行起）；resize 后必须调用
 - `redraw_shell(screen)`：全屏覆盖（如设置面板）关闭后，从 `Screen` 网格恢复 shell 视图
 - 状态栏契约：任何 `ESC[2J`/resize 清掉最后一行后，下一次绘制必须强制重画（`last_bar_sig_` 失效），不会留下空白状态栏
 
@@ -56,7 +57,7 @@ void settings_init(SettingsState& state, const AppConfig& config);
 void settings_apply(SettingsState& state, AppConfig& config);
 ```
 
-面板是**全屏覆盖层**，打开时保存 shell 视图、关闭时 `redraw_shell` 恢复。模糊音 5 组、候选数量、界面语言都是面板里的行。
+面板是**全屏覆盖层**，打开时保存 shell 视图、关闭时 `redraw_shell` 恢复。界面语言、输入语言、模式指示、候选栏位置、候选数量、模糊音 5 组都是面板里的行。
 
 ## 与 IME 引擎的组合
 
@@ -76,7 +77,7 @@ if (ime.input(key)) {
 - SGR 颜色：16 色、256 色（`38;5`）、24bit 真彩（`38;2`），前景/背景/加亮/反显
 - ED/EL 擦除：清屏、清行各 mode
 - CJK 宽字符正确对齐：两格宽度按续格标记，重绘/擦除不会拆出半字残影
-- 完整 VT/ANSI 解析：CUP/HVP 光标定位、参数上限防护、Tab 制表位
+- 完整 VT/ANSI 解析：CUP/HVP 光标定位、参数上限防护、Tab 制表位、滚动区（DECSTBM）与插入/删除行、备用屏往返、8-bit C1 控制（CSI 与字符串引导）
 
 ## 构建与链接
 

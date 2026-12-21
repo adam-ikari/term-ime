@@ -2,7 +2,6 @@
 """Quick end-to-end test for term-ime."""
 
 import os
-import sys
 import time
 import pty
 import select
@@ -13,6 +12,7 @@ import signal
 import re
 import tempfile
 import shutil
+import sys
 
 def clean_ansi(text):
     """Remove ANSI escape sequences."""
@@ -37,11 +37,17 @@ def read_all(fd, timeout=0.5):
             break
     return output
 
+# Emulated or heavily loaded runs are slower than the gates assume; the
+# default keeps native timing. Export TERM_IME_E2E_TIMEOUT_SCALE=4 for a qemu
+# cross run (see brain aarch64-cross-build-qemu).
+TIMEOUT_SCALE = float(os.environ.get("TERM_IME_E2E_TIMEOUT_SCALE", "1"))
+
 def poll_until(fd, buf, pattern, timeout=10.0):
     """Read from fd into buf until the cleaned text matches pattern, or timeout.
 
     Returns (matched, buf).
     """
+    timeout *= TIMEOUT_SCALE
     rx = re.compile(pattern) if isinstance(pattern, str) else pattern
     end_time = time.time() + timeout
     while time.time() < end_time:
@@ -142,7 +148,10 @@ def test_quick():
             print("  ✗ No input recognized")
             results.append(False)
 
-        # Cancel the composition with ESC
+        # Cancel the composition with ESC, then the orphaned-ESC timer makes a
+        # SECOND ESC to the shell possible: leave enough time for it to fire
+        # before the next test reads, or it lands in the middle of that test's
+        # input (a stale ESC was seen eating the first byte of the next line).
         send(master_fd, b"\x1b")
         time.sleep(0.3)
         read_all(master_fd, 0.3)
@@ -173,6 +182,7 @@ def test_quick():
             results.append(False)
 
         print(f"\n=== Results: {sum(results)}/{len(results)} passed ===")
+        return results
 
     finally:
         try:
@@ -187,4 +197,4 @@ def test_quick():
         shutil.rmtree(tmp_home, ignore_errors=True)
 
 if __name__ == "__main__":
-    test_quick()
+    sys.exit(0 if all(test_quick()) else 1)

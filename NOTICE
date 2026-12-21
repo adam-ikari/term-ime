@@ -1,0 +1,30 @@
+term-ime
+Copyright (c) 2026 adam-ikari
+
+This product is licensed under the MIT License (see LICENSE), except for the
+bundled data and third-party components named below and in the LICENSES/
+directory, which keep their own licenses.
+
+Bundled third-party components (full texts in LICENSES/):
+  librime (fork)      BSD-3-Clause    LICENSES/librime-BSD-3-Clause.txt
+  leveldb             BSD-3-Clause    LICENSES/leveldb-BSD-3-Clause.txt
+  yaml-cpp            MIT             LICENSES/yaml-cpp-MIT.txt
+  marisa-trie         BSD-2-Clause    LICENSES/marisa-BSD-2-Clause.txt
+  OpenCC              Apache-2.0      LICENSES/opencc-Apache-2.0.txt
+  darts-clone         BSD-2-Clause    LICENSES/darts-clone-BSD-2-Clause.txt
+  utf8proc            MIT             LICENSES/utf8proc-MIT.txt
+  Boost.SML           BSL-1.0         LICENSES/boost-sml-BSL-1.0.txt
+  libuv               MIT             LICENSES/libuv-MIT.txt
+  FTXUI               MIT             LICENSES/ftxui-MIT.txt
+  spdlog              MIT             LICENSES/spdlog-MIT.txt
+  nlohmann/json       MIT             LICENSES/nlohmann-json-MIT.txt
+
+Bundled rime data (share/term-ime/rime-data/) mixes licenses:
+  LGPL-3.0   luna_pinyin.dict.yaml, essay.txt, pinyin.yaml, luna_pinyin*.schema.yaml,
+             opencc/emoji*                 (LICENSES/LGPL-3.0.txt)
+  Apache-2.0 opencc/t2s.json, t2hk.json, t2tw.json, *.ocd2
+  MIT        thuocl.dict.yaml
+  BSD-3      default.yaml
+See share/term-ime/rime-data/LICENSE and LICENSE-schemas.txt for the per-file grant.
+
+A categorized commercial-readiness inventory is in docs/licensing/INVENTORY.md.

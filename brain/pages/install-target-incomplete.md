@@ -5,7 +5,7 @@ category: decision
 status: active
 tags: [cmake, install, packaging, ci]
 created: "2026-10-10T11:45:21"
-updated: "2026-10-10T17:33:17"
+updated: "2026-12-18T23:58:37"
 ---
 
 <!-- compiled_truth -->
@@ -13,7 +13,7 @@ updated: "2026-10-10T17:33:17"
 
 ## 安装树内容（现在的口径）
 
-- `bin/term-ime`（`install(TARGETS term-ime RUNTIME DESTINATION bin)`）
+- `bin/term-ime`（`install(TARGETS term-ime RUNTIME DESTINATION bin)`）与 `bin/ti`（相对符号链接；README 的主命令名，2026-12-18 补齐）
 - `share/term-ime/translations`、`share/term-ime/rime-data`、`LICENSE`、`LICENSES/`
 - **不再**安装 `term-ime-lib` / `term-terminal` / `term-core` 三个归档，也不再安装那 5 个头文件。
 
@@ -46,8 +46,12 @@ release.yml 新增 `tests` job：checkout（含 submodules）→ 与 `build-linu
 `draft: false` 发布，而 install.sh 默认指向 `/releases/latest`——「没测」和「发给所有人」
 是同一个事件。现在这两者之间有了闸门。
 
-两条已知代价写在 workflow 注释里：其一，job 之间不能共享对象文件，多出一次构建；
-其二只覆盖 x86_64，aarch64 产物仍只受 `build-linux` 的编译 + 零动态依赖检查约束。
+两条已知代价写在 workflow 注释里：其一，job 之间不能共享对象文件，多出一次构建。
+其二原先写的是「只覆盖 x86_64，aarch64 产物只受 build-linux 的编译 + 零动态依赖检查
+约束」——2026-12-18 已作废：tests job 现在是双 arch matrix，x86_64 与 aarch64
+（ubuntu-22.04-arm）都跑 ctest，aarch64 用 `if: matrix.e2e` 跳过 e2e（46d9ada）；
+ci.yml 的 build job 同期也加了同样的双 arch matrix（10ea8c7），PR 侧同样有 aarch64
+ctest 闸门。e2e 仍只在 x86_64 跑，aarch64 上的 PTY 驱动未验证。
 
 e2e 清单抽到 `tools/run-e2e.sh`，ci.yml 与 release.yml 共用同一份——之前它内联在
 ci.yml 里，正是 release 能绕开全部 e2e 的结构原因。
@@ -77,4 +81,34 @@ ci.yml 里，正是 release 能绕开全部 e2e 的结构原因。
   kind: decision
   summary: "install 树只交付可执行文件+数据+许可；三个手工测试二进制注册进 CTest；release.yml 增加 tests job 作为发布闸门"
   source: "2026-10-10 修复轮（release 闸门补齐）"
+  affects: [install-target-incomplete]
+
+- time: 2026-12-18T13:04:59
+  kind: decision
+  summary: "tests 闸门升为双 arch：aarch64 也跑 ctest，e2e 仍限 x86_64"
+  source: "2026-12-18 aarch64 闸门补齐（46d9ada、10ea8c7）"
+  affects: [install-target-incomplete]
+
+- time: 2026-12-18T13:04:59
+  kind: decision
+  summary: "tests 闸门补上 aarch64 ctest：release.yml tests job 改双 arch matrix，e2e 用 if: matrix.e2e 仍限 x86_64（46d9ada）；ci.yml build job 同期加双 arch matrix（10ea8c7）。此前「只覆盖 x86_64」的结论作废"
+  source: "2026-12-18 aarch64 闸门"
+  affects: [install-target-incomplete]
+
+- time: 2026-12-18T15:54:22
+  kind: evidence
+  summary: "2026-12-18 巡检：cmake --install 到临时前缀实测，树里混进 ftxui 头文件/静态库与 gtest/gmock 的头文件、.a、pkgconfig（vendored 子项目默认开 INSTALL）。显式 FTXUI_ENABLE_INSTALL=OFF、INSTALL_GTEST=OFF 后，安装树只剩 bin/term-ime 与 share/term-ime（48 文件），与「只交付应用」的口径一致。"
+  source: "本次巡检实录（cmake --install /tmp/termime-inst2）"
+  affects: [install-target-incomplete]
+
+- time: 2026-12-18T21:53:41
+  kind: evidence
+  summary: "2026-12-18：安装树复验并固化为 tools/verify-install-tree.py。cmake --install 到临时前缀，PTY 内独立 HOME 跑装好的二进制：日志确认翻译与 rime 数据解析自 <prefix>/bin/../share（不回落 build 树），nihao 出候选，quit chord 退出码 0。变异：删掉前缀里的 rime-data 后两项检查 FAIL 并显示落回 build/share/rime-data。TESTING.md 发布清单已加该项。"
+  source: "本次巡检：安装树端到端复验"
+  affects: [install-target-incomplete]
+
+- time: 2026-12-18T23:58:37
+  kind: decision
+  summary: Rewrote compiled_truth to the new best understanding
+  source: brain update-truth
   affects: [install-target-incomplete]

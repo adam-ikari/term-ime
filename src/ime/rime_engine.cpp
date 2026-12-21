@@ -24,32 +24,6 @@ static std::string exe_dir() {
     return exe.parent_path().string();
 }
 
-std::string select_shared_data_dir(const std::string& configured, const std::vector<std::string>& candidates,
-                                   const std::string& fallback) {
-    if (!configured.empty()) {
-        return configured;
-    }
-
-    namespace fs = std::filesystem;
-    std::string first_existing;
-    for (const auto& path : candidates) {
-        if (path.empty()) {
-            continue;
-        }
-        std::error_code ec;
-        if (!fs::exists(path, ec) || !fs::is_directory(path, ec)) {
-            continue;
-        }
-        if (fs::exists(fs::path(path) / kRimeDataMarker, ec)) {
-            return path;
-        }
-        if (first_existing.empty()) {
-            first_existing = path;
-        }
-    }
-    return first_existing.empty() ? fallback : first_existing;
-}
-
 // rime_life_ is built with an explicit deleter: GCC cannot default-construct a
 // unique_ptr whose deleter is a nested class of the unique_ptr's owner.
 RimeIme::RimeIme(const std::string& shared_data_dir, const std::string& user_data_dir)
@@ -77,7 +51,8 @@ bool RimeIme::initialize() {
     }
 
     // Setup traits
-    RIME_STRUCT(RimeTraits, traits);
+    RimeTraits traits{};
+    RIME_STRUCT_INIT(RimeTraits, traits);
 
     // Determine shared data directory. Order matters: the data sitting next to
     // this binary (tarball, Homebrew Cellar, or the build tree) is the data this
@@ -135,6 +110,24 @@ bool RimeIme::initialize() {
     traits.user_data_dir = user_dir.c_str();
     resolved_shared_dir_ = shared_dir;
     resolved_user_dir_ = user_dir;
+
+    // The first deploy writes the compiled table (~26 MB) under the user dir.
+    // On a nearly full filesystem librime dies inside an mmap write with
+    // SIGBUS: no exception, no message, and the outer terminal is left in raw
+    // mode. Refuse up front and degrade to "terminal without the IME", which
+    // is how every other failed rime install already behaves. The user dir may
+    // not exist yet on a first run, so ask the nearest existing ancestor.
+    std::error_code space_ec;
+    std::filesystem::path space_probe = user_dir;
+    while (!std::filesystem::exists(space_probe, space_ec) && space_probe.has_parent_path()) {
+        space_probe = space_probe.parent_path();
+    }
+    const auto space = std::filesystem::space(space_probe, space_ec);
+    if (!space_ec && space.available < 32ull * 1024 * 1024) {
+        spdlog::error("Only {} MiB free under {}: the rime deploy needs ~26 MB and would crash",
+                      space.available / (1024 * 1024), space_probe.string());
+        return false;
+    }
 
     traits.distribution_name = "term-ime";
     traits.distribution_code_name = "term-ime";
@@ -235,7 +228,8 @@ ImeState RimeIme::state() const {
     if (!rime_ || !session_)
         return ImeState::Inactive;
 
-    RIME_STRUCT(RimeContext, context);
+    RimeContext context{};
+    RIME_STRUCT_INIT(RimeContext, context);
     if (rime_->get_context(session_, &context)) {
         bool has_composition = context.composition.length > 0;
         bool has_candidates = context.menu.num_candidates > 0;
@@ -256,22 +250,29 @@ ImeMode RimeIme::mode() const {
 }
 
 void RimeIme::set_mode(ImeMode mode) {
+    if (mode_ == mode)
+        return;
     mode_ = mode;
-}
-
-void RimeIme::toggle_mode() {
-    mode_ = (mode_ == ImeMode::Chinese) ? ImeMode::English : ImeMode::Chinese;
-    // Clear rime session composition when switching modes
+    // A mode change ends any composition: English mode refuses input(), so a
+    // live rime composition would keep the app's composing branch swallowing
+    // every key (monkey finding F1). Re-asserting the current mode is a no-op
+    // and leaves a composition alone.
     if (rime_ && session_) {
         rime_->clear_composition(session_);
     }
+    forget_preedit();
+}
+
+void RimeIme::toggle_mode() {
+    set_mode(mode_ == ImeMode::Chinese ? ImeMode::English : ImeMode::Chinese);
 }
 
 std::string RimeIme::buffer() const {
     if (!rime_ || !session_)
         return "";
 
-    RIME_STRUCT(RimeContext, context);
+    RimeContext context{};
+    RIME_STRUCT_INIT(RimeContext, context);
     if (!rime_->get_context(session_, &context))
         return "";
     const char* preedit = context.composition.preedit;
@@ -284,12 +285,19 @@ std::string RimeIme::buffer() const {
     // 正是首候选），之后翻页复用——宁可略保守，也不要一行会跳的拼音。
     const char* raw_input = rime_->get_input(session_);
     const std::string input(raw_input ? raw_input : "");
-    if (input != preedit_input_) {
+    if (!preedit_valid_ || input != preedit_input_) {
         preedit_input_ = input;
         preedit_cached_ = page_preedit;
+        preedit_valid_ = true;
         return page_preedit;
     }
     return preedit_cached_;
+}
+
+void RimeIme::forget_preedit() {
+    preedit_valid_ = false;
+    preedit_input_.clear();
+    preedit_cached_.clear();
 }
 
 std::vector<Candidate> RimeIme::candidates() const {
@@ -297,7 +305,8 @@ std::vector<Candidate> RimeIme::candidates() const {
     if (!rime_ || !session_)
         return result;
 
-    RIME_STRUCT(RimeContext, context);
+    RimeContext context{};
+    RIME_STRUCT_INIT(RimeContext, context);
     if (rime_->get_context(session_, &context)) {
         for (int i = 0; i < context.menu.num_candidates; ++i) {
             Candidate cand;
@@ -321,7 +330,8 @@ ImeMenuPaging RimeIme::paging() const {
     if (!rime_ || !session_)
         return info;
 
-    RIME_STRUCT(RimeContext, context);
+    RimeContext context{};
+    RIME_STRUCT_INIT(RimeContext, context);
     if (rime_->get_context(session_, &context)) {
         // Only meaningful with a menu up: with no candidates rime reports a
         // single empty page, and the bar draws no arrows anyway.
@@ -346,7 +356,37 @@ std::u32string RimeIme::select(int index) {
         return U"";
     char key = (index == 9) ? '0' : static_cast<char>('1' + index);
     rime_->process_key(session_, key, 0);
+    return finish_selection();
+}
 
+std::u32string RimeIme::select_page_head(int index) {
+    // On the first page the selector and the menu agree, so the plain digit is
+    // already exact.
+    if (!paging().prev_page)
+        return select(index);
+
+    if (!rime_ || !session_ || index < 0 || index > 9)
+        return U"";
+
+    // Past the first page, take the candidate by its position on the page the
+    // bar is showing: select_candidate_on_current_page resolves `index` against
+    // selected_index's page, which is exactly the page get_context() renders.
+    // The digit key cannot do this itself only when selected_index and the
+    // rendered page disagree; going through the page-aware API keeps them
+    // together instead of paging around to resync. The old Page_Down+Page_Up
+    // round-trip mis-committed on the LAST page: Page_Down there is a no-op and
+    // Page_Up then walks back one page, so the press took the previous page's
+    // candidate while the bar showed the last page's.
+    if (!rime_->select_candidate_on_current_page(session_, static_cast<size_t>(index)))
+        return U"";
+    return finish_selection();
+}
+
+std::u32string RimeIme::finish_selection() {
+    // The preedit the cache held belongs to the composition before this
+    // selection; the remaining input (if any) has a different preedit under
+    // the same raw input.
+    forget_preedit();
     // Get committed text
     std::u32string result = take_commit();
 
@@ -362,7 +402,8 @@ std::u32string RimeIme::take_commit() {
     if (!rime_ || !session_)
         return U"";
 
-    RIME_STRUCT(RimeCommit, commit);
+    RimeCommit commit{};
+    RIME_STRUCT_INIT(RimeCommit, commit);
     if (!rime_->get_commit(session_, &commit))
         return U"";
 
@@ -390,6 +431,7 @@ void RimeIme::cancel() {
     update_state();
     // Always clear composition to ensure clean state
     rime_->clear_composition(session_);
+    forget_preedit();
 }
 
 void RimeIme::page_up() {
@@ -539,9 +581,12 @@ void RimeIme::ensure_fuzzy_schema() {
             block += line + "\n";
         }
     }
-    flush_block();
+    // A block without its END line is kept verbatim, as intended above:
+    // flush_block() is the only thing that appends, and it drops the block
+    // unless keep_block is set (appending after it ran would add nothing).
     if (in_block)
-        body += block;  // unterminated block: keep it verbatim
+        keep_block = true;
+    flush_block();
 
     // Point the generated schema at its own id/prism.
     const std::string old_id = "luna_pinyin_simp_fuzzy";

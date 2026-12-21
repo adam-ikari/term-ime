@@ -63,13 +63,14 @@ void NotifyChange(const SettingsState& state, const SettingsItem& item) {
 // Settings Panel Component
 // ============================================================================
 
-Element SettingsPanel(SettingsState& state) {
+Element SettingsPanel(SettingsState& state, int terminal_rows) {
     Elements content;
 
     // Title
     content.push_back(Text(""));
     content.push_back(Text("  " + I18n::t("settings.title") + "  ") | Bold() | Inverted());
-    content.push_back(Text(""));
+    // No blank row here: two display-setting rows were added and the panel has
+    // a hard 19-row budget (see settings-panel-row-budget).
 
     // The fuzzy items form one titled group (an ftxui window) at the tail of
     // the items list; the first member carries the title in group_header.
@@ -87,9 +88,11 @@ Element SettingsPanel(SettingsState& state) {
             group_title = item.group_header;
         }
         if (in_group) {
-            group_rows.push_back(SettingsRow(item, focused));
+            group_rows.push_back(focused ? (SettingsRow(item, focused) | ftxui::focus)
+                                         : SettingsRow(item, focused));
         } else {
-            content.push_back(SettingsRow(item, focused));
+            content.push_back(focused ? (SettingsRow(item, focused) | ftxui::focus)
+                                      : SettingsRow(item, focused));
         }
     }
     if (in_group) {
@@ -102,10 +105,6 @@ Element SettingsPanel(SettingsState& state) {
                                  : I18n::t("settings.close.desc");
     content.push_back(Text("    " + desc) | Dim());
 
-    // Separator
-    content.push_back(Text(""));
-    content.push_back(Text("  " + std::string(30, '-') + "  ") | Dim());
-
     // Instructions, one line: the panel has to fit a 20-row terminal.
     content.push_back(Text("  " + I18n::t("hint.select") + " ↑↓   " + I18n::t("hint.toggle_mode") +
                            " ←→/Enter   " + I18n::t("hint.cancel") + " Esc/Tab  ") |
@@ -114,14 +113,26 @@ Element SettingsPanel(SettingsState& state) {
     // Close button
     content.push_back(Text(""));
     bool close_focused = (state.focus_index >= static_cast<int>(state.items.size()));
-    content.push_back(SettingsMenuItem(I18n::t("settings.close"), close_focused));
+    auto close_item = SettingsMenuItem(I18n::t("settings.close"), close_focused);
+    content.push_back(close_focused ? (close_item | ftxui::focus) : close_item);
 
     // Wrap in border
     auto inner = VBox(std::move(content));
-    auto bordered = ftxui::border(inner);
-    auto colored = bordered | bgcolor(FtxuiColor::Black);
+    // The 19-row design assumes a 20-row terminal. On a shorter one the box
+    // would be clipped and the focused row could fall off-screen, so give the
+    // content a scrollable viewport that follows the focused row instead.
+    if (terminal_rows > 0 && terminal_rows < kPanelDesignRows) {
+        inner = inner | ftxui::yframe | ftxui::flex;
+    }
+    // A border costs two rows. Below three rows it would fill the whole
+    // terminal and hide every row, so the frame is dropped and the focused row
+    // stays readable.
+    Element panel = inner;
+    if (terminal_rows <= 0 || terminal_rows >= 3) {
+        panel = ftxui::border(inner) | bgcolor(FtxuiColor::Black);
+    }
 
-    return VBox({Filler(), HBox({Filler(), colored, Filler()}), Filler()});
+    return VBox({Filler(), HBox({Filler(), panel, Filler()}), Filler()});
 }
 
 // ============================================================================
@@ -229,6 +240,31 @@ void settings_init(SettingsState& state, const AppConfig& config) {
     }
     state.items.push_back(ui_lang);
 
+    // Input language: every enabled entry in config.languages. The value is the
+    // language id; App routes it through LanguageManager, whose change callback
+    // selects that language's rime schema.
+    SettingsItem input_lang;
+    input_lang.label = I18n::t("settings.input_language");
+    input_lang.description = I18n::t("settings.input_language.desc");
+    input_lang.key = "language";
+    for (const auto& lang : config.languages) {
+        if (!lang.enabled)
+            continue;
+        input_lang.options.push_back(lang.id);
+        input_lang.display_options.push_back(lang.name);
+    }
+    for (size_t i = 0; i < input_lang.options.size(); ++i) {
+        if (input_lang.options[i] == config.active_language) {
+            input_lang.selected_index = static_cast<int>(i);
+            break;
+        }
+    }
+    if (!input_lang.options.empty()) {
+        input_lang.value = input_lang.options[input_lang.selected_index];
+        input_lang.display_value = input_lang.display_options[input_lang.selected_index];
+    }
+    state.items.push_back(input_lang);
+
     // Candidate bar: how many candidates one page may show. The bar still shows
     // fewer on a narrow terminal; this is the upper bound.
     SettingsItem max_candidates;
@@ -248,6 +284,30 @@ void settings_init(SettingsState& state, const AppConfig& config) {
     max_candidates.value = max_candidates.options[max_candidates.selected_index];
     max_candidates.display_value = max_candidates.value;
     state.items.push_back(max_candidates);
+
+    // Mode indicator [拼]/[EN] on or off.
+    SettingsItem mode_indicator;
+    mode_indicator.label = I18n::t("settings.mode_indicator");
+    mode_indicator.description = I18n::t("settings.mode_indicator.desc");
+    mode_indicator.key = "show_mode_indicator";
+    mode_indicator.options = {"off", "on"};
+    mode_indicator.display_options = {I18n::t("option.off"), I18n::t("option.on")};
+    mode_indicator.selected_index = config.show_mode_indicator ? 1 : 0;
+    mode_indicator.value = mode_indicator.options[mode_indicator.selected_index];
+    mode_indicator.display_value = mode_indicator.display_options[mode_indicator.selected_index];
+    state.items.push_back(mode_indicator);
+
+    // Where the bar sits in the terminal.
+    SettingsItem bar_position;
+    bar_position.label = I18n::t("settings.bar_position");
+    bar_position.description = I18n::t("settings.bar_position.desc");
+    bar_position.key = "candidate_bar_position";
+    bar_position.options = {"bottom", "top"};
+    bar_position.display_options = {I18n::t("option.bottom"), I18n::t("option.top")};
+    bar_position.selected_index = (config.candidate_bar_position == "top") ? 1 : 0;
+    bar_position.value = bar_position.options[bar_position.selected_index];
+    bar_position.display_value = bar_position.display_options[bar_position.selected_index];
+    state.items.push_back(bar_position);
 
     // Fuzzy pinyin groups — one toggle per group (平翘舌/n/l/r系/h/f/前后鼻音).
     // Empty selection = precise spelling; the engine maps the group set to a
