@@ -10,7 +10,7 @@ sidebar_position: 9
 
 **安装器可以卸载了。** `install.sh --uninstall` 删掉 `ti`、`term-ime` 别名、共享数据与它写进 shell rc 的 PATH 行；配置与词库学习数据保留（并打印位置）。重复执行是 no-op；`--prefix` 带尾斜杠、或在另一个 shell 里卸载，也能正确清理。
 
-**发布打包可复现。** `tools/pack-release.sh` 统一了 release 与 CI 的打包（固定 mtime/owner/排序），同一内容两次打包 hash 一致；sidecar 只写文件基名，修掉 v1.3.1 首次安装校验失败的根因。
+**发布打包可复现。** `tools/pack-release.sh` 统一了 release 与 CI 的打包（固定 mtime/owner/排序），同一内容两次打包 hash 一致；sidecar 只写文件基名，修掉 v1.3.1 首次安装校验失败的根因。 发行包同时带上 `NOTICE` 与 `THIRD-PARTY-LICENSES.md`，安装器把它们装到前缀；第三方清单与 `LICENSES/` 由测试双向校验。
 
 ## v1.3.1
 
